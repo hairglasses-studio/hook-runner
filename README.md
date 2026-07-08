@@ -1,0 +1,187 @@
+# hook-runner
+
+A governed hook-execution engine for agent tool-use: load a declarative
+`hooks.yaml`, dispatch typed lifecycle events (session start/stop, pre/post
+tool call, notification, budget) to configured hooks, run them synchronously
+(blocking) or asynchronously with per-hook timeouts, gate optional
+cost-bearing hooks behind a remaining-budget check, and — for the
+`mcp_tool` hook type — invoke an MCP tool in-process instead of shelling out.
+
+It also speaks the Claude Code hook JSON protocol directly (`cc_hooks.go`,
+`input.go`), and gives Codex/Gemini-style mid-stream providers the same
+lifecycle model via `provider_hook_adapter.go`.
+
+## Why
+
+Most "hook" support in agent tooling is decision-only: a script that
+returns allow/block. This is the other half — the thing that actually
+*runs* the hooks a config describes, on a schedule, with timeouts, budget
+awareness, process-group cleanup, and two different invocation strategies
+(shell out, or call an MCP tool in-process).
+
+## Quick start
+
+```go
+bus := eventbus.NewBus()
+executor := hookrunner.NewExecutor(bus)
+executor.LoadConfig(repoDir) // reads <repoDir>/hooks.yaml
+executor.Start()
+defer executor.Stop()
+
+bus.Publish(eventbus.Event{
+    Type:     eventbus.ToolCalled,
+    RepoPath: repoDir,
+    Data: map[string]any{
+        "tool":            "Write",
+        "tool_input_json": `{"file_path":"secret.env"}`,
+    },
+})
+```
+
+A hook whose stdout is `{"decision":"block","reason":"..."}` publishes an
+`eventbus.HookBlocked` event and (for `sync: true` hooks) the caller can
+treat the action as denied.
+
+See [`example/`](example/) for a runnable, end-to-end demo: it loads
+[`example/hooks.yaml`](example/hooks.yaml), fires a safe write and a
+secret-bearing write through the `Executor`, and shows the configured hook
+blocking the latter — then separately decodes a raw Claude Code
+`PreToolUse` payload and runs it through the built-in policy gates to
+produce a block verdict. Run it with:
+
+```sh
+cd example && go run .
+```
+
+## hooks.yaml
+
+```yaml
+hooks:
+  tool.called:
+    - name: deny-secret-write
+      command: ./deny_secret_write.sh   # sh -c; payload piped to stdin as JSON
+      sync: true                        # blocking; caller waits for a verdict
+      timeout: 5
+      lifecycle:
+        event: pre_tool
+        blocking: true
+
+    - name: audit-via-mcp
+      type: mcp_tool                    # invoked in-process, no fork/exec
+      tool_name: my_audit_tool
+      param_mapping:
+        repo: "${event.repo_name}"
+      sync: false
+      timeout: 10
+```
+
+`command` (the default type) runs via `sh -c`, with the triggering event's
+fields injected as `HOOK_*` environment variables and — for tool-lifecycle
+events — the tool payload piped to stdin as JSON. As a defense-in-depth
+measure, `Executor.LoadConfig` rejects any `command` containing active shell
+metacharacters (`|`, `;`, `` ` ``, `$(...)`, etc — see
+`internal/safety.HasActiveShellMetacharacter`) or an unambiguously
+destructive pattern (`rm -rf /`, `git push --force`, ...); point `command`
+at a script instead of inlining a pipeline.
+
+`mcp_tool` hooks skip the shell: `Executor.SetMCPInvoker` installs a
+callback that resolves `param_mapping` template expressions
+(`${event.repo_name}`, `${tool_input.command}`, ...) against the event
+payload and invokes the named tool directly.
+
+## Budget gating
+
+A hook with a `budget` policy is a cost-bearing "helper" — one that calls
+out to something metered (an LLM, a paid API):
+
+```yaml
+    - name: llm-summarize-diff
+      command: ./summarize.sh
+      budget:
+        helper: true
+        estimated_cost_usd: 0.02
+        min_remaining_usd: 1.00
+        skip_on_exceeded: true   # or block_on_exceeded: true
+```
+
+`Executor` reads remaining-budget signals off the triggering event's `Data`
+(`remaining_budget_usd`, or a `budget_usd`/`spent_usd` pair) and skips or
+blocks the hook when funds are insufficient, so optional helper hooks
+degrade gracefully instead of either silently overspending or hard-failing
+the whole pipeline.
+
+## Claude Code / Codex / Gemini bridging
+
+```go
+input, _ := hookrunner.ParseHookInputPayload(rawStdinPayload)
+
+var verdict *hookrunner.CCHookOutput
+if denial := hookrunner.BuiltinPolicyDenial(input); denial != nil {
+    verdict = hookrunner.PreToolBlockOutputWithDetails(denial.Reason,
+        &hookrunner.HookDenialDetails{PolicyClass: denial.PolicyClass})
+} else {
+    verdict = hookrunner.PreToolApproveOutput()
+}
+out, _ := verdict.JSON()
+fmt.Println(string(out)) // write to stdout for the provider to read
+```
+
+`EnforcementForDenial` encodes an asymmetry worth knowing about: a provider
+that reads hook verdicts mid-stream (Claude Code) can *prevent* a tool call
+before it runs; a provider that executes tools mid-stream before the
+verdict arrives (Codex, Gemini in some configurations) can only
+*terminate* the session after the fact. `StreamEventToHookEvent` maps a
+provider's stream-event names onto the same `CCHookEvent` enum so the same
+policy logic covers both shapes.
+
+## Built-in policy hooks
+
+Three small, genuinely reusable building blocks ship in `policy.go`, backed
+by `internal/safety` and `internal/inflight`:
+
+- **`BuiltinBashDestructiveDenial`** — blocks `Bash` calls whose command a
+  quote/heredoc-aware classifier flags as destructive, privileged, a force
+  push, or a secret-bearing write.
+- **`BuiltinTrustAnchorDenial`** — blocks `Edit`/`Write`/... calls targeting
+  a path your host application has marked as protected (the "trust anchor"
+  concept in `internal/safety/trust_anchor.go` — swap `TrustAnchorPaths()`
+  for your own list).
+- **`BuiltinInflightReservation`** — advisory cross-session in-flight-edit
+  detection: warns (never blocks) when a *different* agent session already
+  holds a write reservation on the same file, closing the "two parallel
+  agents silently overwrite each other's WIP" hazard.
+
+`BuiltinPolicyDenial` composes the first two in precedence order as a
+starting point; host applications are expected to layer their own checks
+around it.
+
+## Package layout
+
+```
+.                          package hookrunner — the execution engine
+├── hooks.go               HookDef, HookConfig, Executor, lifecycle + budget gating
+├── chain.go               HookChain: sequential/parallel execution, per-hook timeouts
+├── mcp_tool.go            mcp_tool hook type: in-process MCP tool invocation
+├── cc_hooks.go            Claude Code hook JSON types (CCHookDef, CCHookOutput, ...)
+├── input.go               ClaudeHookInput parsing (tool_input/tool_response coercion)
+├── policy.go              Built-in policy hooks (see above)
+├── provider_hook_adapter.go  Codex/Gemini mid-stream hook-event mapping
+├── process_group_{unix,other}.go  Process-group start/kill per OS
+├── eventbus/              Minimal in-process pub/sub (the subset Executor needs)
+├── internal/safety/       Command-safety classifier + trust-anchor path check
+├── internal/jsonl/        Validated, concurrency-safe append-only JSONL writes
+├── internal/inflight/     Cross-session file-edit reservation registry
+└── example/               Runnable end-to-end demo (see Quick start)
+```
+
+## What this is not
+
+This ships the execution engine and a few worked policy examples — not a
+fleet orchestrator, a multi-provider handoff state machine, budget/usage
+telemetry storage, or any business-specific policy content. Those are
+host-application concerns that belong on top of a hook runner, not inside
+one.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
