@@ -1,5 +1,7 @@
 # hook-runner
 
+[![ci](https://github.com/hairglasses-studio/hook-runner/actions/workflows/ci.yml/badge.svg)](https://github.com/hairglasses-studio/hook-runner/actions/workflows/ci.yml) [![Go Reference](https://pkg.go.dev/badge/github.com/hairglasses-studio/hook-runner.svg)](https://pkg.go.dev/github.com/hairglasses-studio/hook-runner) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A governed hook-execution engine for agent tool-use: load a declarative
 `hooks.yaml`, dispatch typed lifecycle events (session start/stop, pre/post
 tool call, notification, budget) to configured hooks, run them synchronously
@@ -181,6 +183,30 @@ fleet orchestrator, a multi-provider handoff state machine, budget/usage
 telemetry storage, or any business-specific policy content. Those are
 host-application concerns that belong on top of a hook runner, not inside
 one.
+
+## Status
+
+No tagged releases yet. The API may change before v1.0.
+
+## Related
+
+Part of a set of small Go packages for running fleets of coding agents:
+
+- [mcp-gateway](https://github.com/hairglasses-studio/mcp-gateway): JSON-RPC reverse proxy for MCP servers
+- [agent-patterns](https://github.com/hairglasses-studio/agent-patterns): multi-agent coordination primitives
+- [durable-recovery](https://github.com/hairglasses-studio/durable-recovery): crash recovery and resume for agent sessions
+- [leasequeue](https://github.com/hairglasses-studio/leasequeue): crash-safe work leases with fencing tokens
+- [worktree-isolate](https://github.com/hairglasses-studio/worktree-isolate): git worktrees for parallel agents
+- [agentloop](https://github.com/hairglasses-studio/agentloop): guarded control loop with budget enforcement
+- [agent-consensus](https://github.com/hairglasses-studio/agent-consensus): quorum before an agent acts
+- [provider-quota](https://github.com/hairglasses-studio/provider-quota): LLM rate-limit headroom signal
+- [provider-shim](https://github.com/hairglasses-studio/provider-shim): one interface over the Claude, Codex and Gemini CLIs
+- [browserctl](https://github.com/hairglasses-studio/browserctl): Chrome DevTools Protocol reliability facade
+- [syspressure](https://github.com/hairglasses-studio/syspressure): system pressure classifier
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
