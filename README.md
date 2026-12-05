@@ -23,6 +23,21 @@ awareness, process-group cleanup, and two different invocation strategies
 
 ## Quick start
 
+From the directory containing your application’s `go.mod`, add the library:
+
+```sh
+go get github.com/hairglasses-studio/hook-runner
+```
+
+Import the executor and its event bus:
+
+```go
+import (
+	hookrunner "github.com/hairglasses-studio/hook-runner"
+	"github.com/hairglasses-studio/hook-runner/eventbus"
+)
+```
+
 ```go
 bus := eventbus.NewBus()
 executor := hookrunner.NewExecutor(bus)
