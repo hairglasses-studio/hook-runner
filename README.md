@@ -199,9 +199,15 @@ telemetry storage, or any business-specific policy content. Those are
 host-application concerns that belong on top of a hook runner, not inside
 one.
 
+## How it was built
+
+I designed hook-runner and directed AI coding agents to build it, working
+with a 24/7 agent fleet orchestration harness I developed. More about that
+fleet is at [hairglasses.net](https://hairglasses.net).
+
 ## Status
 
-No tagged releases yet. The API may change before v1.0.
+v0.1.0 is the first tagged release. The API may change before v1.0.
 
 ## Related
 
