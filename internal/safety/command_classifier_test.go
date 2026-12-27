@@ -331,6 +331,47 @@ func TestCommandClassifier_UnwrapsLaunchers(t *testing.T) {
 	}
 }
 
+func TestCommandClassifier_UnwrapsLessCommonLaunchers(t *testing.T) {
+	t.Parallel()
+
+	checkRisks(t, []riskCase{
+		{`gosu app rm -rf out`, CommandRiskDestructive},
+		{`su-exec app:app rm -rf out`, CommandRiskDestructive},
+		{`gosu rm ls`, CommandRiskNone},
+		{`sg docker -c 'rm -rf out'`, CommandRiskDestructive},
+		{`sg docker 'rm -rf out'`, CommandRiskDestructive},
+		{`tini -s -- rm -rf out`, CommandRiskDestructive},
+		{`dumb-init -r 15:3 rm -rf out`, CommandRiskDestructive},
+		{`firejail --net=none rm -rf out`, CommandRiskDestructive},
+		{`proxychains4 -q -f my.conf git push -f`, CommandRiskForcePush},
+		{`torsocks -P 9050 git push --force`, CommandRiskForcePush},
+		{`ls | entr -c rm -rf out`, CommandRiskDestructive},
+		{`ls | entr -s 'rm -rf out'`, CommandRiskDestructive},
+		{`tmux new-session -d -s work 'rm -rf out'`, CommandRiskDestructive},
+		{`tmux -L sock send-keys -t work 'rm -rf out' Enter`, CommandRiskDestructive},
+		{`tmux kill-session -t shred`, CommandRiskNone},
+		{`tmux new-session -d -s shred`, CommandRiskNone},
+		{`tmux display-message 'rm -rf out'`, CommandRiskNone},
+		{`screen -dmS work rm -rf out`, CommandRiskDestructive},
+		{`screen -S shred -ls`, CommandRiskNone},
+		{`adb -s emulator-5554 shell rm -rf /sdcard/x`, CommandRiskDestructive},
+		{`adb push shred /sdcard/x`, CommandRiskNone},
+		{`gcloud compute ssh vm --zone z --command='rm -rf out'`, CommandRiskDestructive},
+		{`gcloud compute ssh vm --command 'rm -rf out'`, CommandRiskDestructive},
+		{`gcloud compute instances list`, CommandRiskNone},
+		{`mise exec node@22 -- rm -rf out`, CommandRiskDestructive},
+		{`mise x -c 'rm -rf out'`, CommandRiskDestructive},
+		{`mise install shred`, CommandRiskNone},
+		{`nix develop .#dev -c rm -rf out`, CommandRiskDestructive},
+		{`nix shell nixpkgs#git --command git reset --hard`, CommandRiskDestructive},
+		{`nix develop .#shred`, CommandRiskNone},
+		{`nix-shell -p git curl --run 'rm -rf out'`, CommandRiskDestructive},
+		{`nix-shell -p shred`, CommandRiskNone},
+		{`$'\162m' -rf out`, CommandRiskDestructive},
+		{`$'\562m' -rf out`, CommandRiskDestructive},
+	})
+}
+
 func TestCommandClassifier_ReadsTextPrintedIntoAShell(t *testing.T) {
 	t.Parallel()
 

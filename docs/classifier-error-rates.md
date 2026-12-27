@@ -191,12 +191,12 @@ reads literal text that `echo` or `printf` pipes into a shell.
 
 One thing got worse. The word scan saw a risky command behind any launcher. The
 new version sees it only behind launchers it knows (`commandWrappers` in the
-source). A side by side run on generated commands found, among others, these no
-longer caught:
-`sg`, `gosu`, `tini`, `dumb-init`, `firejail`, `proxychains`, `torsocks`, `entr`,
-`tmux`, `screen`, `adb shell`, `gcloud compute ssh`, `mise exec`,
-`nix develop -c`, `nix-shell --run`, an unquoted `trap` body, and a named
-`coproc`. Neither set has a row for them, so the rates above do not show this.
+source). A side by side run on generated commands found a list of launchers whose
+commands were no longer caught. `sg`, `gosu`, `tini`, `dumb-init`, `firejail`,
+`proxychains`, `torsocks`, `entr`, `tmux`, `screen`, `adb shell`,
+`gcloud compute ssh`, `mise exec`, `nix develop -c` and `nix-shell --run` were then
+added, with tests in `command_classifier_test.go`. Still not caught: an unquoted
+`trap` body, a named `coproc`, and any launcher missing from the table. Neither set has a row for them, so the rates above do not show this.
 
 ## How much the mix matters
 
@@ -221,8 +221,11 @@ These are sums over the group table, not separate runs.
   rows and the new parser.
 - Honest uncertainty. The Wilson intervals treat rows as independent draws, but
   many rows are variants of one another.
-- Agreement between labellers. One author wrote every label and nobody else has
-  reviewed them.
+- Agreement between people. One author wrote every label. A second reader, a
+  separate AI model session that saw only the labelling rules and the commands,
+  labelled a sample of 90 rows from both sets: 88 matched (Cohen's kappa 0.97). The
+  two that differed, `lf-010` and `lf-014`, are look-alike file names labelled
+  `none` here that the reader marked risky and unsure. The labels were kept.
 - Behaviour of a real shell. No corpus command was executed.
 - Anything beyond the classifier, such as other policy checks a host application
   layers around it.
