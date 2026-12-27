@@ -3,6 +3,7 @@ package safety
 import (
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -64,7 +65,7 @@ func userHomeDirOrEmpty() string {
 // literals and heredoc bodies. Shell interpreter `-c` payloads and command
 // substitutions are recursively classified because those strings execute.
 func ClassifyCommand(command string) CommandClassification {
-	classified := classifyCommand(command, 0)
+	classified := classifyCommand(command)
 	if strings.TrimSpace(classified.ActiveText) == "" {
 		classified.ActiveText = strings.TrimSpace(activeShellText(command))
 	}
@@ -141,75 +142,66 @@ func HasActiveShellMetacharacter(command string) bool {
 	return false
 }
 
-func classifyCommand(command string, depth int) CommandClassification {
+type commandRule struct {
+	risk    CommandRisk
+	reason  string
+	matched string
+	match   func(shellCommand) bool
+}
+
+// commandRules is in precedence order: the first rule that matches any simple
+// command decides the class.
+var commandRules = []commandRule{
+	{CommandRiskSecretWrite, "refusing write to secret-bearing path", "secret-bearing path", looksLikeSecretWrite},
+	{CommandRiskPrivileged, "refusing privileged shell command", "sudo", onTokens(func(tokens []string) bool { return tokenPresent(tokens, "sudo") })},
+	{CommandRiskDestructive, "refusing recursive root deletion", "rm", onTokens(func(tokens []string) bool {
+		return looksLikeRecursiveRM(tokens) && recursiveRMTargetsRoot(tokens)
+	})},
+	{CommandRiskDestructive, "refusing recursive file deletion", "rm", onTokens(looksLikeRecursiveRM)},
+	{CommandRiskDestructive, "refusing destructive git reset", "git reset --hard", onTokens(looksLikeGitResetHard)},
+	{CommandRiskDestructive, "refusing destructive git clean", "git clean", onTokens(looksLikeGitClean)},
+	{CommandRiskDestructive, "refusing destructive git checkout", "git checkout --", onTokens(looksLikeGitCheckoutDashDash)},
+	{CommandRiskForcePush, "refusing force push", "git push --force", onTokens(looksLikeGitForcePush)},
+	{CommandRiskDestructive, "refusing broad world-writable permissions", "chmod 777", onTokens(looksLikeChmod777)},
+	{CommandRiskDestructive, "refusing filesystem formatting command", "mkfs", onTokens(looksLikeFormatCommand)},
+	{CommandRiskDestructive, "refusing raw disk write/copy command", "dd", onTokens(looksLikeDDWrite)},
+	{CommandRiskDestructive, "refusing secure deletion command", "shred", onTokens(func(tokens []string) bool { return tokenPresent(tokens, "shred") })},
+	{CommandRiskDestructive, "refusing destructive audio module unload", "pactl unload-module", onTokens(looksLikePactlUnload)},
+	{CommandRiskDestructive, "refusing destructive GitHub delete/archive command", "gh", onTokens(looksLikeGHDelete)},
+}
+
+func onTokens(match func([]string) bool) func(shellCommand) bool {
+	return func(command shellCommand) bool {
+		tokens := []string{command.name()}
+		for _, arg := range command.args() {
+			tokens = append(tokens, strings.ToLower(arg))
+		}
+		return match(tokens)
+	}
+}
+
+func classifyCommand(command string) CommandClassification {
 	command = strings.TrimSpace(command)
-	active := strings.TrimSpace(activeShellText(command))
 	result := CommandClassification{
 		Command:    command,
-		ActiveText: active,
+		ActiveText: strings.TrimSpace(activeShellText(command)),
 		Risk:       CommandRiskNone,
 	}
-	if command == "" || depth > 4 {
-		return result
+	sources, commands := parseShell(command)
+	for _, source := range sources {
+		active := strings.TrimSpace(activeShellText(source))
+		if forkBombPattern.MatchString(collapseShellText(active)) {
+			result.ActiveText = active
+			return blockResult(result, CommandRiskDestructive, "refusing shell fork bomb pattern", ":(){")
+		}
 	}
-
-	for _, nested := range nestedShellCommands(command) {
-		nestedClassified := classifyCommand(nested, depth+1)
-		if nestedClassified.ShouldBlock {
-			nestedClassified.Command = command
-			if result.ActiveText == "" {
-				nestedClassified.ActiveText = active
+	for _, rule := range commandRules {
+		for _, simple := range commands {
+			if rule.match(simple) {
+				result.ActiveText = strings.TrimSpace(activeShellText(simple.source))
+				return blockResult(result, rule.risk, rule.reason, rule.matched)
 			}
-			return nestedClassified
 		}
-	}
-	for _, sub := range commandSubstitutions(command) {
-		subClassified := classifyCommand(sub, depth+1)
-		if subClassified.ShouldBlock {
-			subClassified.Command = command
-			if result.ActiveText == "" {
-				subClassified.ActiveText = active
-			}
-			return subClassified
-		}
-	}
-
-	collapsed := collapseShellText(active)
-	tokens := strings.Fields(collapsed)
-	switch {
-	case collapsed == "":
-		return result
-	case forkBombPattern.MatchString(collapsed):
-		return blockResult(result, CommandRiskDestructive, "refusing shell fork bomb pattern", ":(){")
-	case looksLikeSecretWriteActive(collapsed):
-		return blockResult(result, CommandRiskSecretWrite, "refusing write to secret-bearing path", "secret-bearing path")
-	case tokenPresent(tokens, "sudo"):
-		return blockResult(result, CommandRiskPrivileged, "refusing privileged shell command", "sudo")
-	case looksLikeRecursiveRM(tokens):
-		if recursiveRMTargetsRoot(tokens) {
-			return blockResult(result, CommandRiskDestructive, "refusing recursive root deletion", "rm")
-		}
-		return blockResult(result, CommandRiskDestructive, "refusing recursive file deletion", "rm")
-	case looksLikeGitResetHard(tokens):
-		return blockResult(result, CommandRiskDestructive, "refusing destructive git reset", "git reset --hard")
-	case looksLikeGitClean(tokens):
-		return blockResult(result, CommandRiskDestructive, "refusing destructive git clean", "git clean")
-	case looksLikeGitCheckoutDashDash(tokens):
-		return blockResult(result, CommandRiskDestructive, "refusing destructive git checkout", "git checkout --")
-	case looksLikeGitForcePush(tokens):
-		return blockResult(result, CommandRiskForcePush, "refusing force push", "git push --force")
-	case looksLikeChmod777(tokens):
-		return blockResult(result, CommandRiskDestructive, "refusing broad world-writable permissions", "chmod 777")
-	case looksLikeFormatCommand(tokens):
-		return blockResult(result, CommandRiskDestructive, "refusing filesystem formatting command", "mkfs")
-	case looksLikeDDWrite(tokens):
-		return blockResult(result, CommandRiskDestructive, "refusing raw disk write/copy command", "dd")
-	case tokenPresent(tokens, "shred"):
-		return blockResult(result, CommandRiskDestructive, "refusing secure deletion command", "shred")
-	case looksLikePactlUnload(tokens):
-		return blockResult(result, CommandRiskDestructive, "refusing destructive audio module unload", "pactl unload-module")
-	case looksLikeGHDelete(tokens):
-		return blockResult(result, CommandRiskDestructive, "refusing destructive GitHub delete/archive command", "gh")
 	}
 	return result
 }
@@ -429,40 +421,47 @@ func activeLineOutsideQuotes(text string) string {
 }
 
 func readParenContent(text string, start int) (string, int, bool) {
+	return readDelimited(text, start, '(', ')')
+}
+
+func readDelimited(text string, start int, open, closing byte) (string, int, bool) {
 	depth := 1
-	inSingle := false
 	inDouble := false
-	escaped := false
+	var docs []heredoc
 	for i := start; i < len(text); i++ {
 		ch := text[i]
-		if escaped {
-			escaped = false
-			continue
-		}
-		if ch == '\\' {
-			escaped = true
-			continue
-		}
-		if inSingle {
-			if ch == '\'' {
-				inSingle = false
+		switch {
+		case ch == '\\':
+			i++
+		case ch == '"':
+			inDouble = !inDouble
+		case inDouble:
+			if ch == '$' && i+1 < len(text) && text[i+1] == '(' {
+				_, end, ok := readParenContent(text, i+2)
+				if !ok {
+					return "", len(text), false
+				}
+				i = end
 			}
-			continue
-		}
-		if inDouble {
-			if ch == '"' {
-				inDouble = false
+		case ch == '\'':
+			end := strings.IndexByte(text[i+1:], '\'')
+			if end < 0 {
+				return "", len(text), false
 			}
-			continue
-		}
-		switch ch {
-		case '\'':
-			inSingle = true
-		case '"':
-			inDouble = true
-		case '(':
+			i += end + 1
+		case ch == '<':
+			if doc, ok := heredocAt(text, i); ok {
+				docs = append(docs, doc)
+			}
+		case ch == '\n':
+			for _, doc := range docs {
+				_, next := skipHeredoc(text, i+1, doc)
+				i = next - 1
+			}
+			docs = nil
+		case ch == open:
 			depth++
-		case ')':
+		case ch == closing:
 			depth--
 			if depth == 0 {
 				return text[start:i], i, true
@@ -491,133 +490,695 @@ func readBacktickContent(text string, start int) (string, int, bool) {
 	return "", len(text), false
 }
 
-func shellWords(command string) []string {
-	text := removeHeredocBodies(command)
-	var words []string
-	var cur strings.Builder
-	inSingle := false
-	inDouble := false
-	escaped := false
-	flush := func() {
-		if cur.Len() == 0 {
+const (
+	maxShellDepth    = 16
+	maxVariableValue = 1024
+)
+
+type shellWord struct {
+	text     string
+	quotedAt int
+}
+
+func (w shellWord) bare() bool {
+	return w.quotedAt < 0
+}
+
+func (w shellWord) assignment() (string, string, bool) {
+	name, value, ok := strings.Cut(w.text, "=")
+	name = strings.TrimSuffix(name, "+")
+	if !ok || !isShellName(name) || (w.quotedAt >= 0 && w.quotedAt < len(name)) {
+		return "", "", false
+	}
+	return name, value, true
+}
+
+type shellRedirect struct {
+	op     string
+	target string
+}
+
+type heredoc struct {
+	delimiter string
+	stripTabs bool
+	literal   bool
+}
+
+// shellCommand is one simple command. Words have quotes removed and known
+// variables expanded; source is the text it was read from.
+type shellCommand struct {
+	words     []shellWord
+	redirects []shellRedirect
+	source    string
+}
+
+func (c shellCommand) name() string {
+	if len(c.words) == 0 {
+		return ""
+	}
+	return commandName(c.words[0].text)
+}
+
+func (c shellCommand) args() []string {
+	var args []string
+	for i, word := range c.words {
+		if i > 0 {
+			args = append(args, word.text)
+		}
+	}
+	return args
+}
+
+func commandName(word string) string {
+	return strings.ToLower(word[strings.LastIndexByte(word, '/')+1:])
+}
+
+func isShellName(name string) bool {
+	for i := 0; i < len(name); i++ {
+		if !isHeredocDelimiterByte(name[i]) || (i == 0 && name[i] >= '0' && name[i] <= '9') {
+			return false
+		}
+	}
+	return name != ""
+}
+
+// shellParser splits shell text into simple commands, following the parts that
+// run another command: substitutions, subshells and shell -c payloads.
+type shellParser struct {
+	variables  map[string]string
+	positional []string
+	sources    []string
+	commands   []shellCommand
+}
+
+func parseShell(command string) ([]string, []shellCommand) {
+	parser := newShellParser()
+	parser.parse(command, 0)
+	return parser.sources, parser.commands
+}
+
+func newShellParser() *shellParser {
+	return &shellParser{variables: map[string]string{"IFS": " \t\n"}}
+}
+
+func (p *shellParser) parseSeparately(text string, depth int) {
+	child := newShellParser()
+	child.parse(text, depth)
+	p.sources = append(p.sources, child.sources...)
+	p.commands = append(p.commands, child.commands...)
+}
+
+func (p *shellParser) parse(text string, depth int) {
+	if depth > maxShellDepth {
+		return
+	}
+	p.sources = append(p.sources, text)
+	scan := shellScan{parser: p, text: text, depth: depth, quotedAt: -1}
+	for scan.pos < len(text) {
+		scan.step()
+	}
+	scan.endCommand()
+}
+
+type shellScan struct {
+	parser    *shellParser
+	text      string
+	depth     int
+	pos       int
+	word      strings.Builder
+	inWord    bool
+	quotedAt  int
+	redirect  string
+	words     []shellWord
+	redirects []shellRedirect
+	heredocs  []heredoc
+	cases     int
+	inPattern bool
+	inTest    bool
+
+	unbalanced bool
+}
+
+func (s *shellScan) add(text string) {
+	s.word.WriteString(text)
+	s.inWord = true
+}
+
+func (s *shellScan) addQuoted(text string) {
+	if s.quotedAt < 0 {
+		s.quotedAt = s.word.Len()
+	}
+	s.add(text)
+}
+
+func (s *shellScan) addExpansion(value string, known bool) {
+	if !known {
+		s.add(value)
+		return
+	}
+	for i := 0; i < len(value); i++ {
+		switch value[i] {
+		case ' ', '\t', '\n', '\r':
+			s.endWord()
+		default:
+			s.addQuoted(value[i : i+1])
+		}
+	}
+}
+
+func (s *shellScan) endWord() {
+	if !s.inWord {
+		return
+	}
+	word := shellWord{text: s.word.String(), quotedAt: s.quotedAt}
+	s.word.Reset()
+	s.inWord = false
+	s.quotedAt = -1
+	switch s.redirect {
+	case "":
+	case "<<", "<<-":
+		s.heredocs = append(s.heredocs, heredoc{delimiter: word.text, stripTabs: s.redirect == "<<-", literal: !word.bare()})
+		s.redirect = ""
+		return
+	default:
+		s.redirects = append(s.redirects, shellRedirect{op: s.redirect, target: word.text})
+		s.redirect = ""
+		return
+	}
+	s.words = append(s.words, word)
+	if !word.bare() {
+		return
+	}
+	n := len(s.words)
+	switch {
+	case word.text == "[[" && len(stripShellKeywords(s.words)) == 1:
+		s.inTest = true
+	case word.text == "]]":
+		s.inTest = false
+	case word.text == "esac" && n == 1 && s.cases > 0:
+		s.cases--
+	case word.text == "in" && n >= 3 && s.words[n-3].bare() && s.words[n-3].text == "case":
+		s.words = nil
+		s.cases++
+		s.inPattern = true
+	}
+}
+
+func (s *shellScan) endCommand() {
+	s.endWord()
+	if len(s.words)+len(s.redirects) > 0 {
+		s.parser.simpleCommand(shellCommand{words: s.words, redirects: s.redirects, source: s.text}, s.depth)
+	}
+	s.words = nil
+	s.redirects = nil
+	s.redirect = ""
+	s.inTest = false
+}
+
+func (s *shellScan) step() {
+	if s.inPattern {
+		s.skipCasePattern()
+		return
+	}
+	text, i := s.text, s.pos
+	next := byte(0)
+	if i+1 < len(text) {
+		next = text[i+1]
+	}
+	s.pos++
+	switch ch := text[i]; ch {
+	case '\\':
+		if next == '\n' {
+			s.pos++
+		} else if i+1 < len(text) {
+			s.addQuoted(text[i+1 : i+2])
+			s.pos++
+		}
+	case '\'':
+		end := strings.IndexByte(text[i+1:], '\'')
+		if end < 0 {
+			end = len(text) - i - 1
+		}
+		s.addQuoted(text[i+1 : i+1+end])
+		s.pos = i + end + 2
+	case '"':
+		s.doubleQuoted()
+	case '$', '`':
+		s.expansion()
+	case '#':
+		if s.inWord {
+			s.add("#")
 			return
 		}
-		words = append(words, cur.String())
-		cur.Reset()
+		for s.pos < len(text) && text[s.pos] != '\n' {
+			s.pos++
+		}
+	case ' ', '\t', '\r':
+		s.endWord()
+	case '\n':
+		s.endCommand()
+		s.readHeredocs()
+	case ';':
+		s.endCommand()
+		if s.cases > 0 && (next == ';' || next == '&') {
+			s.inPattern = true
+			for s.pos < len(text) && (text[s.pos] == ';' || text[s.pos] == '&') {
+				s.pos++
+			}
+		}
+	case '|', '&':
+		s.endWord()
+		if s.inTest || (ch == '&' && next == '>') {
+			return
+		}
+		s.endCommand()
+	case '<', '>':
+		s.angle(ch)
+	case '(':
+		s.openParen()
+	case ')':
+		s.endWord()
+		if !s.inTest {
+			s.endCommand()
+		}
+	default:
+		s.add(text[i : i+1])
 	}
-	for i := 0; i < len(text); i++ {
-		ch := text[i]
-		if escaped {
-			cur.WriteByte(ch)
-			escaped = false
-			continue
+}
+
+func (s *shellScan) skipCasePattern() {
+	s.inPattern = false
+	for s.pos < len(s.text) && strings.IndexByte(" \t\r\n", s.text[s.pos]) >= 0 {
+		s.pos++
+	}
+	rest := s.text[s.pos:]
+	if strings.HasPrefix(rest, "esac") && (len(rest) == 4 || !isHeredocDelimiterByte(rest[4])) {
+		return
+	}
+	start := s.pos
+	if strings.HasPrefix(rest, "(") {
+		start++
+	}
+	if _, end, ok := readParenContent(s.text, start); ok {
+		s.pos = end + 1
+	}
+}
+
+func (s *shellScan) angle(ch byte) {
+	if s.inTest {
+		s.endWord()
+		return
+	}
+	if s.pos < len(s.text) && s.text[s.pos] == '(' {
+		content, end, ok := readParenContent(s.text, s.pos+1)
+		if !ok {
+			content = s.text[s.pos+1:]
 		}
-		if ch == '\\' {
-			escaped = true
-			continue
-		}
-		if inSingle {
-			if ch == '\'' {
-				inSingle = false
-			} else {
-				cur.WriteByte(ch)
+		s.parser.parse(content, s.depth+1)
+		s.addQuoted("<()")
+		s.pos = end + 1
+		return
+	}
+	if s.inWord && s.quotedAt < 0 && strings.Trim(s.word.String(), "0123456789") == "" {
+		s.word.Reset()
+		s.inWord = false
+	}
+	s.endWord()
+	rest := s.text[s.pos:]
+	s.redirect = string(ch)
+	switch {
+	case ch == '<' && strings.HasPrefix(rest, "<<"):
+		s.redirect = "<<<"
+		s.pos += 2
+	case ch == '<' && strings.HasPrefix(rest, "<-"):
+		s.redirect = "<<-"
+		s.pos += 2
+	case ch == '<' && strings.HasPrefix(rest, "<"):
+		s.redirect = "<<"
+		s.pos++
+	case strings.HasPrefix(rest, "&"), strings.HasPrefix(rest, ">"), strings.HasPrefix(rest, "|"):
+		s.pos++
+	}
+}
+
+func (s *shellScan) openParen() {
+	if s.inTest {
+		s.endWord()
+		return
+	}
+	content, end, ok := "", 0, false
+	if !s.unbalanced {
+		content, end, ok = readParenContent(s.text, s.pos)
+		s.unbalanced = !ok
+	}
+	if !ok {
+		s.endCommand()
+		return
+	}
+	if strings.TrimSpace(content) == "" && (s.inWord || len(s.words) > 0) {
+		s.word.Reset()
+		s.inWord = false
+		s.quotedAt = -1
+		s.words = nil
+		s.pos = end + 1
+		return
+	}
+	if s.inWord {
+		s.expandInside(content)
+		s.addQuoted("()")
+		s.pos = end + 1
+		return
+	}
+	s.endCommand()
+	if isArithmetic(content) {
+		s.expandInside(content)
+		s.pos = end + 1
+	}
+}
+
+func isArithmetic(content string) bool {
+	if !strings.HasPrefix(content, "(") {
+		return false
+	}
+	_, end, ok := readParenContent(content, 1)
+	return ok && end == len(content)-1
+}
+
+func (s *shellScan) doubleQuoted() {
+	s.addQuoted("")
+	for s.pos < len(s.text) {
+		ch := s.text[s.pos]
+		switch {
+		case ch == '"':
+			s.pos++
+			return
+		case ch == '\\' && s.pos+1 < len(s.text):
+			next := s.text[s.pos+1]
+			switch next {
+			case '\n':
+			case '$', '`', '"', '\\':
+				s.add(string(next))
+			default:
+				s.add(s.text[s.pos : s.pos+2])
 			}
-			continue
-		}
-		if inDouble {
-			if ch == '"' {
-				inDouble = false
-			} else {
-				cur.WriteByte(ch)
-			}
-			continue
-		}
-		switch ch {
-		case '\'':
-			inSingle = true
-		case '"':
-			inDouble = true
-		case ' ', '\t', '\n', '\r':
-			flush()
-		case ';', '|', '&':
-			flush()
+			s.pos += 2
+		case ch == '$' || ch == '`':
+			s.pos++
+			s.quotedExpansion()
 		default:
-			cur.WriteByte(ch)
+			s.add(s.text[s.pos : s.pos+1])
+			s.pos++
 		}
 	}
-	flush()
+}
+
+func (s *shellScan) quotedExpansion() {
+	if s.text[s.pos-1] == '$' && strings.HasPrefix(s.text[s.pos:], "@") {
+		s.pos++
+		for i, value := range s.parser.positional {
+			if i > 0 {
+				s.endWord()
+			}
+			s.addQuoted(value)
+		}
+		return
+	}
+	value, _ := s.readExpansion()
+	s.add(value)
+}
+
+func (s *shellScan) expansion() {
+	if s.text[s.pos-1] == '$' && s.pos < len(s.text) {
+		switch s.text[s.pos] {
+		case '"':
+			return
+		case '\'':
+			s.pos++
+			s.ansiQuoted()
+			return
+		case '@', '*':
+			s.pos++
+			s.addExpansion(strings.Join(s.parser.positional, " "), true)
+			return
+		}
+	}
+	s.addExpansion(s.readExpansion())
+}
+
+// readExpansion reads the expansion whose first byte precedes pos. Text it
+// would run is parsed; the value is known only for variables set earlier.
+func (s *shellScan) readExpansion() (string, bool) {
+	start := s.pos - 1
+	if s.text[start] == '`' {
+		content, end, _ := readBacktickContent(s.text, s.pos)
+		if end == len(s.text) {
+			content = s.text[s.pos:]
+		}
+		s.parser.parse(strings.NewReplacer("\\`", "`", `\\`, `\`, `\$`, `$`).Replace(content), s.depth+1)
+		s.pos = end + 1
+		return "$()", false
+	}
+	if s.pos >= len(s.text) {
+		return "$", false
+	}
+	name := ""
+	switch ch := s.text[s.pos]; {
+	case ch == '(':
+		content, end, ok := readParenContent(s.text, s.pos+1)
+		if !ok {
+			content = s.text[s.pos+1:]
+		}
+		s.pos = end + 1
+		if ok && isArithmetic(content) {
+			s.expandInside(content)
+		} else {
+			s.parser.parse(content, s.depth+1)
+		}
+		return "$()", false
+	case ch == '{':
+		content, end, ok := readDelimited(s.text, s.pos+1, '{', '}')
+		if !ok {
+			return "$", false
+		}
+		s.pos = end + 1
+		if !isShellName(content) {
+			s.expandInside(content)
+		}
+		name = content
+	default:
+		end := s.pos
+		for end < len(s.text) && isHeredocDelimiterByte(s.text[end]) {
+			end++
+		}
+		name = s.text[s.pos:end]
+		s.pos = end
+	}
+	if value, ok := s.parser.variables[name]; ok {
+		return value, true
+	}
+	return s.text[start:min(s.pos, len(s.text))], false
+}
+
+func (s *shellScan) expandInside(text string) {
+	if s.depth >= maxShellDepth {
+		return
+	}
+	inner := shellScan{parser: s.parser, text: text, depth: s.depth + 1, quotedAt: -1}
+	for inner.pos < len(text) {
+		ch := text[inner.pos]
+		inner.pos++
+		switch ch {
+		case '\\':
+			inner.pos++
+		case '$', '`':
+			inner.readExpansion()
+		}
+	}
+}
+
+func (s *shellScan) ansiQuoted() {
+	s.addQuoted("")
+	for s.pos < len(s.text) {
+		ch := s.text[s.pos]
+		s.pos++
+		if ch == '\'' {
+			return
+		}
+		if ch != '\\' || s.pos >= len(s.text) {
+			s.add(string([]byte{ch}))
+			continue
+		}
+		ch = s.text[s.pos]
+		s.pos++
+		base, digits, start := 0, 0, s.pos
+		switch {
+		case ch == 'x':
+			base, digits = 16, 2
+		case ch >= '0' && ch <= '7':
+			base, digits, start = 8, 3, s.pos-1
+		case ch == 'n' || ch == 't' || ch == 'r':
+			s.add(" ")
+			continue
+		}
+		for end := min(start+digits, len(s.text)); base != 0 && end > start; end-- {
+			if value, err := strconv.ParseUint(s.text[start:end], base, 16); err == nil {
+				ch = byte(value)
+				s.pos = end
+				break
+			}
+		}
+		s.add(string([]byte{ch}))
+	}
+}
+
+func (s *shellScan) readHeredocs() {
+	docs := s.heredocs
+	s.heredocs = nil
+	for _, doc := range docs {
+		start := s.pos
+		end := 0
+		end, s.pos = skipHeredoc(s.text, start, doc)
+		if !doc.literal {
+			s.expandInside(s.text[start:end])
+		}
+	}
+}
+
+func skipHeredoc(text string, pos int, doc heredoc) (int, int) {
+	for pos < len(text) {
+		start := pos
+		line, _, found := strings.Cut(text[start:], "\n")
+		pos += len(line)
+		if found {
+			pos++
+		}
+		if doc.stripTabs {
+			line = strings.TrimLeft(line, "\t")
+		}
+		if line == doc.delimiter {
+			return start, pos
+		}
+	}
+	return len(text), len(text)
+}
+
+// heredocAt reads the delimiter of a "<<" operator that starts at pos.
+func heredocAt(text string, pos int) (heredoc, bool) {
+	rest := text[pos:]
+	if !strings.HasPrefix(rest, "<<") || strings.HasPrefix(rest, "<<<") || (pos > 0 && text[pos-1] == '<') {
+		return heredoc{}, false
+	}
+	rest = rest[2:]
+	doc := heredoc{stripTabs: strings.HasPrefix(rest, "-")}
+	rest = strings.TrimLeft(strings.TrimPrefix(rest, "-"), " \t")
+	if end := strings.IndexAny(rest, " \t\r\n;|&<>()"); end >= 0 {
+		rest = rest[:end]
+	}
+	doc.delimiter = strings.NewReplacer("'", "", `"`, "", `\`, "").Replace(rest)
+	return doc, doc.delimiter != ""
+}
+
+func stripShellKeywords(words []shellWord) []shellWord {
+	for len(words) > 0 && words[0].bare() {
+		switch words[0].text {
+		case "if", "then", "elif", "else", "fi", "while", "until", "do", "done", "esac", "coproc", "!", "{", "}":
+			words = words[1:]
+		case "time":
+			if len(words) > 1 && strings.HasPrefix(words[1].text, "-") {
+				return words
+			}
+			words = words[1:]
+		case "function":
+			words = words[min(2, len(words)):]
+		case "for", "select", "case":
+			return nil
+		default:
+			return words
+		}
+	}
 	return words
 }
 
-func nestedShellCommands(command string) []string {
-	words := shellWords(command)
-	var out []string
-	for i := 0; i+2 < len(words); i++ {
-		if !isShellInterpreter(words[i]) || words[i+1] != "-c" {
-			continue
+func (p *shellParser) simpleCommand(command shellCommand, depth int) {
+	command.words = stripShellKeywords(command.words)
+	assigned := 0
+	for assigned < len(command.words) {
+		if _, _, ok := command.words[assigned].assignment(); !ok {
+			break
 		}
-		out = append(out, words[i+2])
+		assigned++
 	}
-	return out
+	if assigned == len(command.words) {
+		p.assign(command.words)
+	}
+	command.words = command.words[assigned:]
+	p.run(command, depth)
 }
 
-func commandSubstitutions(command string) []string {
-	text := removeHeredocBodies(command)
-	var out []string
-	inSingle := false
-	inDouble := false
-	escaped := false
-	for i := 0; i < len(text); i++ {
-		ch := text[i]
-		if escaped {
-			escaped = false
-			continue
-		}
-		if ch == '\\' {
-			escaped = true
-			continue
-		}
-		if inSingle {
-			if ch == '\'' {
-				inSingle = false
-			}
-			continue
-		}
-		if inDouble && ch == '"' {
-			inDouble = false
-			continue
-		}
-		if !inDouble && ch == '"' {
-			inDouble = true
-			continue
-		}
-		if ch == '$' && i+1 < len(text) && text[i+1] == '(' {
-			content, end, ok := readParenContent(text, i+2)
-			if ok {
-				out = append(out, content)
-				i = end
-			}
-			continue
-		}
-		if ch == '`' {
-			content, end, ok := readBacktickContent(text, i+1)
-			if ok {
-				out = append(out, content)
-				i = end
+func (p *shellParser) assign(words []shellWord) {
+	for _, word := range words {
+		if name, value, ok := word.assignment(); ok {
+			delete(p.variables, name)
+			if len(value) <= maxVariableValue {
+				p.variables[name] = value
 			}
 		}
 	}
-	return out
 }
 
-func isShellInterpreter(word string) bool {
-	word = strings.TrimSpace(strings.ToLower(word))
-	switch word {
-	case "sh", "bash", "zsh", "dash", "/bin/sh", "/bin/bash", "/usr/bin/bash", "/bin/zsh":
+func (p *shellParser) run(command shellCommand, depth int) {
+	p.commands = append(p.commands, command)
+	if len(command.words) == 0 {
+		return
+	}
+	args := command.words[1:]
+	switch command.name() {
+	case "export", "readonly", "declare", "typeset", "local":
+		p.assign(args)
+	case "set":
+		if len(args) > 0 && args[0].text == "--" {
+			p.positional = command.args()[1:]
+		}
+	case "eval":
+		p.parse(strings.Join(command.args(), " "), depth+1)
+	}
+	for i, word := range command.words {
+		if isShellInterpreter(commandName(word.text)) {
+			if payload, ok := shellPayload(command.words[i+1:]); ok {
+				p.parseSeparately(payload, depth+1)
+				return
+			}
+		}
+	}
+}
+
+// shellPayload returns the command text a shell interpreter is given with -c.
+func shellPayload(args []shellWord) (string, bool) {
+	found := false
+	for i := 0; i < len(args); i++ {
+		arg := args[i].text
+		switch {
+		case arg == "--command":
+			found = true
+		case arg == "--rcfile" || arg == "--init-file":
+			i++
+		case strings.HasPrefix(arg, "--"):
+		case len(arg) > 1 && (arg[0] == '-' || arg[0] == '+'):
+			found = found || (arg[0] == '-' && strings.Contains(arg, "c"))
+			i += strings.Count(strings.ToLower(arg), "o")
+		default:
+			return arg, found
+		}
+	}
+	return "", false
+}
+
+func isShellInterpreter(name string) bool {
+	switch name {
+	case "sh", "bash", "zsh", "dash", "ash", "ksh", "mksh", "fish", "csh", "tcsh":
 		return true
-	default:
-		return strings.HasSuffix(word, "/sh") || strings.HasSuffix(word, "/bash") || strings.HasSuffix(word, "/zsh")
 	}
+	return false
 }
 
 func tokenPresent(tokens []string, want string) bool {
@@ -784,14 +1345,25 @@ func looksLikeGHDelete(tokens []string) bool {
 	return false
 }
 
-func looksLikeSecretWriteActive(collapsed string) bool {
-	writers := []string{">", ">>", "tee ", "dd "}
-	writer := false
-	for _, marker := range writers {
-		if strings.Contains(collapsed, marker) {
-			writer = true
-			break
+func looksLikeSecretWrite(command shellCommand) bool {
+	for _, redirect := range command.redirects {
+		if redirect.op == ">" && secretWritePathPattern.MatchString(redirect.target) {
+			return true
 		}
 	}
-	return writer && secretWritePathPattern.MatchString(collapsed)
+	name := ""
+	for _, word := range command.words {
+		if base := commandName(word.text); base == "tee" || base == "dd" {
+			name = base
+			continue
+		}
+		target := word.text
+		if name == "dd" {
+			target, _ = strings.CutPrefix(target, "of=")
+		}
+		if name != "" && (name == "tee" || target != word.text) && secretWritePathPattern.MatchString(target) {
+			return true
+		}
+	}
+	return false
 }
