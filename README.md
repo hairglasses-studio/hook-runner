@@ -262,9 +262,15 @@ one.
 
 ## How it was built
 
-I designed hook-runner and directed AI coding agents to build it, working
-with a 24/7 agent fleet orchestration harness I developed. More about that
-fleet is at [hairglasses.net](https://hairglasses.net).
+The repository owner designed hook-runner and directed AI coding agents to
+write most of the code, using the owner's own agent-fleet harness (more at
+[hairglasses.net](https://hairglasses.net)). The checks that gate a change are
+gofmt, `go vet`, `govulncheck` and `go test -race`, defined in
+[`.github/workflows/go.yml`](.github/workflows/go.yml). One early commit in
+the history carries an AI co-author trailer; later commits do not. The
+hairglasses-oss AI policy asks for disclosure in the pull request description
+rather than in commit trailers, so new changes disclose there. The history was
+not rewritten.
 
 ## Status
 
