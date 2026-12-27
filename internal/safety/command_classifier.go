@@ -1,6 +1,7 @@
 package safety
 
 import (
+	"math"
 	"os"
 	"regexp"
 	"slices"
@@ -1030,7 +1031,12 @@ func (s *shellScan) ansiQuoted() {
 		}
 		for end := min(start+digits, len(s.text)); base != 0 && end > start; end-- {
 			if value, err := strconv.ParseUint(s.text[start:end], base, 16); err == nil {
-				ch = byte(value)
+				if value > math.MaxUint8 {
+					value -= math.MaxUint8 + 1
+				}
+				if value <= math.MaxUint8 {
+					ch = byte(value)
+				}
 				s.pos = end
 				break
 			}
@@ -1195,7 +1201,7 @@ func (p *shellParser) run(command shellCommand, depth int) {
 			return
 		}
 		rest, payload := wrapper.unwrap(args)
-		if wrapper.joinsArgs {
+		if wrapper.joinsArgs && payload == "" {
 			payload = strings.Join(shellCommand{words: append([]shellWord{{}}, rest...)}.args(), " ")
 			rest = nil
 		}
@@ -1239,6 +1245,10 @@ type commandWrapper struct {
 	subcommands []string
 	operands    int
 	joinsArgs   bool
+	// after lists words the launched command follows; longPayloads lists long
+	// options whose value is shell text. Both are looked for past operands.
+	after        []string
+	longPayloads []string
 }
 
 var containerWrapper = commandWrapper{
@@ -1260,6 +1270,7 @@ var podWrapper = commandWrapper{
 }
 
 var commandWrappers = map[string]commandWrapper{
+	"adb":              {values: "HLPst", subcommands: []string{"exec-out", "shell"}, joinsArgs: true},
 	"arch-chroot":      {values: "u", operands: 1},
 	"builtin":          {},
 	"bundle":           {subcommands: []string{"exec"}},
@@ -1273,13 +1284,21 @@ var commandWrappers = map[string]commandWrapper{
 	"doas":             {values: "Cu"},
 	"docker":           containerWrapper,
 	"docker-compose":   containerWrapper,
+	"dumb-init":        {values: "r", longValues: []string{"rewrite"}},
+	"entr":             {payload: "s"},
 	"env":              {values: "Cu", longValues: []string{"chdir", "unset"}, payload: "S"},
 	"exec":             {values: "a"},
 	"fakeroot":         {values: "bils"},
+	"firejail":         {},
 	"flock":            {values: "Ew", longValues: []string{"conflict-exit-code", "timeout"}, payload: "c", operands: 1},
+	"gcloud":           {subcommands: []string{"compute"}, operands: 2, longPayloads: []string{"command"}},
+	"gosu":             {operands: 1},
 	"ionice":           {values: "cn", longValues: []string{"class", "classdata"}, lookups: "Ppu"},
 	"kubectl":          podWrapper,
+	"mise":             {subcommands: []string{"exec", "x"}, payload: "c", after: []string{"--"}, longPayloads: []string{"command"}},
 	"nice":             {values: "n", longValues: []string{"adjustment"}},
+	"nix":              {subcommands: []string{"develop", "shell"}, after: []string{"-c", "--command"}},
+	"nix-shell":        {values: "AIp", longPayloads: []string{"command", "run"}},
 	"nohup":            {},
 	"npx":              {values: "p", longValues: []string{"package"}, payload: "c"},
 	"nsenter":          {values: "GSt", longValues: []string{"setgid", "setuid", "target"}},
@@ -1289,25 +1308,41 @@ var commandWrappers = map[string]commandWrapper{
 	"pkexec":           {longValues: []string{"user"}},
 	"podman":           containerWrapper,
 	"poetry":           {values: "CP", subcommands: []string{"run"}},
+	"proxychains":      {values: "f"},
+	"proxychains4":     {values: "f"},
 	"runuser":          {values: "Ggu", longValues: []string{"group", "user"}, payload: "c"},
+	"screen":           {values: "STcehpst"},
 	"script":           {values: "BEIOTmo", payload: "c"},
+	"sg":               {payload: "c", operands: 1, joinsArgs: true},
 	"setsid":           {},
 	"ssh":              {values: "BDEFIJLOPQRSWbceilmopw", operands: 1, joinsArgs: true},
 	"stdbuf":           {values: "eio", longValues: []string{"error", "input", "output"}},
 	"strace":           {values: "EIOPSUXaeopsu"},
+	"su-exec":          {operands: 1},
 	"sudo":             {values: "CDRTUghprtu", longValues: []string{"chdir", "group", "host", "prompt", "user"}},
 	"systemd-run":      {values: "EHMpu", longValues: []string{"description", "property", "setenv", "slice", "unit", "working-directory"}},
 	"taskset":          {lookups: "p", operands: 1},
 	"time":             {values: "fo", longValues: []string{"format", "output"}},
 	"timeout":          {values: "ks", longValues: []string{"kill-after", "signal"}, operands: 1},
-	"unshare":          {values: "GRSw"},
-	"uv":               {values: "p", longValues: []string{"directory", "python", "with"}, subcommands: []string{"run"}},
-	"watch":            {values: "n", longValues: []string{"interval"}, joinsArgs: true},
-	"xargs":            {values: "EILPadns", longValues: []string{"arg-file", "delimiter", "max-args", "max-chars", "max-procs"}},
+	"tini":             {values: "ep"},
+	"tmux": {
+		values:      "LSTcefFnstxy",
+		subcommands: []string{"new", "new-session", "new-window", "neww", "respawn-pane", "respawnp", "respawn-window", "respawnw", "run", "run-shell", "send", "send-keys", "split-window", "splitw"},
+		joinsArgs:   true,
+	},
+	"torify":   {},
+	"torsocks": {values: "Pau"},
+	"unshare":  {values: "GRSw"},
+	"uv":       {values: "p", longValues: []string{"directory", "python", "with"}, subcommands: []string{"run"}},
+	"watch":    {values: "n", longValues: []string{"interval"}, joinsArgs: true},
+	"xargs":    {values: "EILPadns", longValues: []string{"arg-file", "delimiter", "max-args", "max-chars", "max-procs"}},
 }
 
 // unwrap returns the launched command's words, or the shell text it is given.
 func (w commandWrapper) unwrap(words []shellWord) ([]shellWord, string) {
+	if rest, payload, ok := w.marked(words); ok {
+		return rest, payload
+	}
 	operands := w.operands
 	inSubcommand := len(w.subcommands) == 0
 	for i := 0; i < len(words); i++ {
@@ -1348,6 +1383,33 @@ func (w commandWrapper) unwrap(words []shellWord) ([]shellWord, string) {
 		}
 	}
 	return nil, ""
+}
+
+// marked finds a launched command by the word or long option that introduces
+// it, wherever that stands after the launcher's subcommand.
+func (w commandWrapper) marked(words []shellWord) ([]shellWord, string, bool) {
+	if len(w.after)+len(w.longPayloads) == 0 {
+		return nil, "", false
+	}
+	inSubcommand := len(w.subcommands) == 0
+	for i, word := range words {
+		if !inSubcommand {
+			inSubcommand = slices.Contains(w.subcommands, word.text)
+			continue
+		}
+		if slices.Contains(w.after, word.text) {
+			return words[i+1:], "", true
+		}
+		name, value, joined := strings.Cut(strings.TrimPrefix(word.text, "--"), "=")
+		if !strings.HasPrefix(word.text, "--") || !slices.Contains(w.longPayloads, name) {
+			continue
+		}
+		if !joined && i+1 < len(words) {
+			value = words[i+1].text
+		}
+		return nil, value, true
+	}
+	return nil, "", false
 }
 
 // shellPayload returns the command text a shell interpreter is given with -c,
