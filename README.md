@@ -229,6 +229,9 @@ by `internal/safety` and `internal/inflight`:
   holds a write reservation on the same file, closing the "two parallel
   agents silently overwrite each other's WIP" hazard.
 
+The classifier is a text heuristic with measured gaps; see
+[docs/classifier-error-rates.md](docs/classifier-error-rates.md).
+
 `BuiltinPolicyDenial` composes the first two in precedence order as a
 starting point; host applications are expected to layer their own checks
 around it.
