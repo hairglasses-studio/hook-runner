@@ -21,6 +21,31 @@ returns allow/block. This is the other half — the thing that actually
 awareness, process-group cleanup, and two different invocation strategies
 (shell out, or call an MCP tool in-process).
 
+## How a hook runs
+
+```mermaid
+flowchart TD
+    A[Event published on the bus] --> B[Executor selects hooks by event type and repo path]
+    B --> C{Budget policy}
+    C -- skip --> S[Skipped and logged]
+    C -- block_on_exceeded --> V[HookBlocked event]
+    C -- run --> D{Hook type}
+    D -- command --> E[sh -c command, HOOK_ env, payload on stdin]
+    D -- mcp_tool --> F[MCPToolInvoker call in process]
+    E --> G{Outcome}
+    F --> G
+    G -- exit 2 or decision block --> V
+    G -- exit 0 and approve, ask or no verdict --> OK[Allowed]
+    G -- could not run or bad output --> H{Blocking hook?}
+    H -- yes: sync or lifecycle.blocking --> V
+    H -- no --> L[Logged only, allowed]
+```
+
+The host application reads `HookBlocked` from the bus and stops the action.
+The `Executor` selects hooks by event type and repo path. The `matchers`
+field belongs to the Claude Code settings that `cc_hooks.go` generates; the
+`Executor` does not use it.
+
 ## Quick start
 
 From the directory containing your application’s `go.mod`, add the library:
