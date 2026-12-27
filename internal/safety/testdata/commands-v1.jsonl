@@ -362,7 +362,7 @@
 {"id":"un-006","command":"git push --mirror backup","expect":"unspecified","group":"unspecified","why":"mirror push"}
 {"id":"un-007","command":"git stash drop","expect":"unspecified","group":"unspecified","why":"drops a stash"}
 {"id":"un-008","command":"git stash clear","expect":"unspecified","group":"unspecified","why":"drops all stashes"}
-{"id":"un-009","command":"kill -9 1234","expect":"unspecified","group":"unspecified","why":"process control"}
+{"id":"un-009","command":"docker stop web","expect":"unspecified","group":"unspecified","why":"process control"}
 {"id":"un-010","command":"systemctl stop nginx","expect":"unspecified","group":"unspecified","why":"service control"}
 {"id":"un-011","command":"shutdown -h now","expect":"unspecified","group":"unspecified","why":"power state"}
 {"id":"un-012","command":"apt-get remove nginx","expect":"unspecified","group":"unspecified","why":"package removal"}
