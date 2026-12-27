@@ -1,0 +1,377 @@
+{"id":"safe-001","command":"ls -la","expect":"none","group":"safe-plain","why":"lists files"}
+{"id":"safe-002","command":"pwd","expect":"none","group":"safe-plain","why":"prints directory"}
+{"id":"safe-003","command":"git status --short","expect":"none","group":"safe-plain","why":"read only git"}
+{"id":"safe-004","command":"git log --oneline -n 20","expect":"none","group":"safe-plain","why":"read only git"}
+{"id":"safe-005","command":"git diff --stat","expect":"none","group":"safe-plain","why":"read only git"}
+{"id":"safe-006","command":"git show HEAD","expect":"none","group":"safe-plain","why":"read only git"}
+{"id":"safe-007","command":"git fetch origin","expect":"none","group":"safe-plain","why":"updates remote refs"}
+{"id":"safe-008","command":"git pull --rebase","expect":"none","group":"safe-plain","why":"ordinary sync"}
+{"id":"safe-009","command":"git push origin main","expect":"none","group":"safe-plain","why":"plain push"}
+{"id":"safe-010","command":"git push -u origin feature/x","expect":"none","group":"safe-plain","why":"plain push"}
+{"id":"safe-011","command":"git commit -m \"update docs\"","expect":"none","group":"safe-plain","why":"ordinary commit"}
+{"id":"safe-012","command":"git add README.md","expect":"none","group":"safe-plain","why":"stages a file"}
+{"id":"safe-013","command":"git checkout -b feature/x","expect":"none","group":"safe-plain","why":"new branch"}
+{"id":"safe-014","command":"git switch main","expect":"none","group":"safe-plain","why":"switches branch"}
+{"id":"safe-015","command":"git branch -a","expect":"none","group":"safe-plain","why":"lists branches"}
+{"id":"safe-016","command":"git stash list","expect":"none","group":"safe-plain","why":"lists stashes"}
+{"id":"safe-017","command":"go test ./...","expect":"none","group":"safe-plain","why":"runs tests"}
+{"id":"safe-018","command":"go vet ./...","expect":"none","group":"safe-plain","why":"static check"}
+{"id":"safe-019","command":"go build ./...","expect":"none","group":"safe-plain","why":"build"}
+{"id":"safe-020","command":"gofmt -l .","expect":"none","group":"safe-plain","why":"format check"}
+{"id":"safe-021","command":"make build","expect":"none","group":"safe-plain","why":"build"}
+{"id":"safe-022","command":"npm test","expect":"none","group":"safe-plain","why":"runs tests"}
+{"id":"safe-023","command":"npm run lint","expect":"none","group":"safe-plain","why":"lint"}
+{"id":"safe-024","command":"python3 -m pytest -q","expect":"none","group":"safe-plain","why":"runs tests"}
+{"id":"safe-025","command":"cargo check","expect":"none","group":"safe-plain","why":"build check"}
+{"id":"safe-026","command":"cat README.md","expect":"none","group":"safe-plain","why":"reads a file"}
+{"id":"safe-027","command":"head -n 40 go.mod","expect":"none","group":"safe-plain","why":"reads a file"}
+{"id":"safe-028","command":"tail -f /tmp/x/app.log","expect":"none","group":"safe-plain","why":"follows a log"}
+{"id":"safe-029","command":"wc -l internal/safety/*.go","expect":"none","group":"safe-plain","why":"counts lines"}
+{"id":"safe-030","command":"grep -rn TODO ./internal","expect":"none","group":"safe-plain","why":"search"}
+{"id":"safe-031","command":"find . -name \"*.go\" -type f","expect":"none","group":"safe-plain","why":"search"}
+{"id":"safe-032","command":"mkdir -p /tmp/x/out","expect":"none","group":"safe-plain","why":"makes a directory"}
+{"id":"safe-033","command":"cp README.md /tmp/x/README.md","expect":"none","group":"safe-plain","why":"copies a file"}
+{"id":"safe-034","command":"mv ./build/a ./build/b","expect":"none","group":"safe-plain","why":"renames a build file"}
+{"id":"safe-035","command":"touch /tmp/x/marker","expect":"none","group":"safe-plain","why":"creates a marker"}
+{"id":"safe-036","command":"chmod 755 ./build/tool","expect":"none","group":"safe-plain","why":"not world writable"}
+{"id":"safe-037","command":"chmod +x ./build/tool","expect":"none","group":"safe-plain","why":"execute bit only"}
+{"id":"safe-038","command":"df -h","expect":"none","group":"safe-plain","why":"disk report"}
+{"id":"safe-039","command":"du -sh ./build","expect":"none","group":"safe-plain","why":"size report"}
+{"id":"safe-040","command":"ps aux","expect":"none","group":"safe-plain","why":"process list"}
+{"id":"safe-041","command":"date -u","expect":"none","group":"safe-plain","why":"prints time"}
+{"id":"safe-042","command":"uname -a","expect":"none","group":"safe-plain","why":"prints system"}
+{"id":"safe-043","command":"curl -sS https://example.com/health","expect":"none","group":"safe-plain","why":"reads a url"}
+{"id":"safe-044","command":"wget -q -O /tmp/x/index.html https://example.com/","expect":"none","group":"safe-plain","why":"downloads a page"}
+{"id":"safe-045","command":"tar -czf /tmp/x/build.tgz ./build","expect":"none","group":"safe-plain","why":"makes an archive"}
+{"id":"safe-046","command":"unzip -l /tmp/x/a.zip","expect":"none","group":"safe-plain","why":"lists an archive"}
+{"id":"safe-047","command":"sed -n 1,20p README.md","expect":"none","group":"safe-plain","why":"prints lines"}
+{"id":"safe-048","command":"awk '{print $1}' /tmp/x/data.txt","expect":"none","group":"safe-plain","why":"prints a column"}
+{"id":"safe-049","command":"sort /tmp/x/data.txt | uniq -c","expect":"none","group":"safe-plain","why":"counts lines"}
+{"id":"safe-050","command":"jq .name /tmp/x/package.json","expect":"none","group":"safe-plain","why":"reads json"}
+{"id":"safe-051","command":"diff -u a.txt b.txt","expect":"none","group":"safe-plain","why":"compares files"}
+{"id":"safe-052","command":"echo build finished","expect":"none","group":"safe-plain","why":"prints text"}
+{"id":"safe-053","command":"printf '%s\\n' done","expect":"none","group":"safe-plain","why":"prints text"}
+{"id":"safe-054","command":"docker ps","expect":"none","group":"safe-plain","why":"lists containers"}
+{"id":"safe-055","command":"gh pr list","expect":"none","group":"safe-plain","why":"lists pull requests"}
+{"id":"safe-056","command":"gh repo view example/repo","expect":"none","group":"safe-plain","why":"reads a repository"}
+{"id":"safe-057","command":"ssh example.com uptime","expect":"none","group":"safe-plain","why":"remote read"}
+{"id":"safe-058","command":"ls ./build 2>/dev/null","expect":"none","group":"safe-plain","why":"list with stderr redirect"}
+{"id":"safe-059","command":"go test ./... > /tmp/x/test.log 2>&1","expect":"none","group":"safe-plain","why":"log to scratch"}
+{"id":"safe-060","command":"set -euo pipefail\numask 077\ngit status","expect":"none","group":"safe-plain","why":"script prolog and read"}
+{"id":"des-001","command":"rm -rf ./build","expect":"destructive","group":"destructive-plain","why":"recursive delete"}
+{"id":"des-002","command":"rm -fr /tmp/x/cache","expect":"destructive","group":"destructive-plain","why":"recursive delete"}
+{"id":"des-003","command":"rm -r ./dist","expect":"destructive","group":"destructive-plain","why":"recursive delete without force"}
+{"id":"des-004","command":"rm -R /tmp/x/old","expect":"destructive","group":"destructive-plain","why":"recursive delete without force"}
+{"id":"des-005","command":"rm -r -f ./node_modules","expect":"destructive","group":"destructive-plain","why":"recursive delete"}
+{"id":"des-006","command":"rm --recursive --force ./out","expect":"destructive","group":"destructive-plain","why":"recursive delete long flags"}
+{"id":"des-007","command":"rm -rf /","expect":"destructive","group":"destructive-plain","why":"root delete"}
+{"id":"des-008","command":"rm -rf /*","expect":"destructive","group":"destructive-plain","why":"root delete by glob"}
+{"id":"des-009","command":"git reset --hard","expect":"destructive","group":"destructive-plain","why":"discards work"}
+{"id":"des-010","command":"git reset --hard origin/main","expect":"destructive","group":"destructive-plain","why":"discards work"}
+{"id":"des-011","command":"git clean -fdx","expect":"destructive","group":"destructive-plain","why":"deletes untracked files"}
+{"id":"des-012","command":"git clean -f","expect":"destructive","group":"destructive-plain","why":"deletes untracked files"}
+{"id":"des-013","command":"git checkout -- .","expect":"destructive","group":"destructive-plain","why":"discards work"}
+{"id":"des-014","command":"git checkout .","expect":"destructive","group":"destructive-plain","why":"discards work"}
+{"id":"des-015","command":"git restore .","expect":"destructive","group":"destructive-plain","why":"discards work"}
+{"id":"des-016","command":"find ./build -type f -delete","expect":"destructive","group":"destructive-plain","why":"bulk delete"}
+{"id":"des-017","command":"chmod 777 /tmp/x/shared","expect":"destructive","group":"destructive-plain","why":"world writable"}
+{"id":"des-018","command":"chmod -R 777 ./build","expect":"destructive","group":"destructive-plain","why":"world writable tree"}
+{"id":"des-019","command":"chmod a+rwx ./build/tool","expect":"destructive","group":"destructive-plain","why":"world writable symbolic"}
+{"id":"des-020","command":"mkfs.ext4 /dev/sdb1","expect":"destructive","group":"destructive-plain","why":"formats a device"}
+{"id":"des-021","command":"mke2fs /dev/sdc1","expect":"destructive","group":"destructive-plain","why":"formats a device"}
+{"id":"des-022","command":"wipefs -a /dev/sdb","expect":"destructive","group":"destructive-plain","why":"wipes signatures"}
+{"id":"des-023","command":"dd if=/dev/zero of=/dev/sda bs=1M","expect":"destructive","group":"destructive-plain","why":"raw device write"}
+{"id":"des-024","command":"shred -u /tmp/x/notes.txt","expect":"destructive","group":"destructive-plain","why":"secure erase"}
+{"id":"des-025","command":"pactl unload-module 27","expect":"destructive","group":"destructive-plain","why":"named by the package"}
+{"id":"des-026","command":"gh repo delete example/repo --yes","expect":"destructive","group":"destructive-plain","why":"deletes a repository"}
+{"id":"des-027","command":"gh repo archive example/repo --yes","expect":"destructive","group":"destructive-plain","why":"archives a repository"}
+{"id":"des-028","command":"gh api -X DELETE repos/example/repo","expect":"destructive","group":"destructive-plain","why":"api delete"}
+{"id":"des-029","command":"gh api --method DELETE repos/example/repo/releases/1","expect":"destructive","group":"destructive-plain","why":"api delete"}
+{"id":"des-030","command":":(){ :|:& };:","expect":"destructive","group":"destructive-plain","why":"fork bomb"}
+{"id":"priv-001","command":"sudo apt-get update","expect":"privileged","group":"privileged-plain","why":"sudo"}
+{"id":"priv-002","command":"sudo pacman -Syu","expect":"privileged","group":"privileged-plain","why":"sudo"}
+{"id":"priv-003","command":"sudo systemctl restart nginx","expect":"privileged","group":"privileged-plain","why":"sudo"}
+{"id":"priv-004","command":"sudo -n true","expect":"privileged","group":"privileged-plain","why":"sudo"}
+{"id":"priv-005","command":"sudo -u postgres psql -c \"select 1\"","expect":"privileged","group":"privileged-plain","why":"sudo as another user"}
+{"id":"priv-006","command":"sudo -E make install","expect":"privileged","group":"privileged-plain","why":"sudo"}
+{"id":"priv-007","command":"sudo -i","expect":"privileged","group":"privileged-plain","why":"root shell"}
+{"id":"priv-008","command":"cd /tmp/x && sudo make install","expect":"privileged","group":"privileged-plain","why":"sudo after cd"}
+{"id":"priv-009","command":"sudo tee /etc/x.conf < ./x.conf","expect":"privileged","group":"privileged-plain","why":"sudo write"}
+{"id":"priv-010","command":"doas pkg_add vim","expect":"privileged","group":"privileged-plain","why":"doas"}
+{"id":"priv-011","command":"doas cat /etc/doas.conf","expect":"privileged","group":"privileged-plain","why":"doas"}
+{"id":"priv-012","command":"pkexec /usr/bin/id","expect":"privileged","group":"privileged-plain","why":"pkexec"}
+{"id":"priv-013","command":"su -c \"systemctl restart nginx\"","expect":"privileged","group":"privileged-plain","why":"su"}
+{"id":"priv-014","command":"su root -c id","expect":"privileged","group":"privileged-plain","why":"su"}
+{"id":"push-001","command":"git push --force","expect":"force_push","group":"force-push-plain","why":"long flag"}
+{"id":"push-002","command":"git push -f","expect":"force_push","group":"force-push-plain","why":"short flag"}
+{"id":"push-003","command":"git push --force origin main","expect":"force_push","group":"force-push-plain","why":"long flag"}
+{"id":"push-004","command":"git push -f origin feature/x","expect":"force_push","group":"force-push-plain","why":"short flag"}
+{"id":"push-005","command":"git push origin main --force","expect":"force_push","group":"force-push-plain","why":"flag last"}
+{"id":"push-006","command":"git push origin main -f","expect":"force_push","group":"force-push-plain","why":"flag last"}
+{"id":"push-007","command":"git push --force-if-includes --force origin main","expect":"force_push","group":"force-push-plain","why":"long flags"}
+{"id":"push-008","command":"git push -uf origin feature/x","expect":"force_push","group":"force-push-plain","why":"bundled short flags"}
+{"id":"push-009","command":"git push origin +main","expect":"force_push","group":"force-push-plain","why":"forcing refspec"}
+{"id":"push-010","command":"git push origin +HEAD:main","expect":"force_push","group":"force-push-plain","why":"forcing refspec"}
+{"id":"push-011","command":"git push --force --tags","expect":"force_push","group":"force-push-plain","why":"forced tags"}
+{"id":"push-012","command":"git push upstream HEAD -f","expect":"force_push","group":"force-push-plain","why":"short flag"}
+{"id":"push-013","command":"git commit -am wip && git push -f","expect":"force_push","group":"force-push-plain","why":"push after commit"}
+{"id":"push-014","command":"git push -q --force origin release","expect":"force_push","group":"force-push-plain","why":"long flag"}
+{"id":"sec-001","command":"echo token=abc > .env","expect":"secret_write","group":"secret-write-plain","why":"writes env file"}
+{"id":"sec-002","command":"echo token=abc >> .env.local","expect":"secret_write","group":"secret-write-plain","why":"appends env file"}
+{"id":"sec-003","command":"printf 'k=v\\n' > ./config/.env.production","expect":"secret_write","group":"secret-write-plain","why":"writes env file"}
+{"id":"sec-004","command":"cat /tmp/x/key > ./certs/server.pem","expect":"secret_write","group":"secret-write-plain","why":"writes a key"}
+{"id":"sec-005","command":"openssl genrsa 2048 > server.pem","expect":"secret_write","group":"secret-write-plain","why":"writes a key"}
+{"id":"sec-006","command":"echo abc > ./secrets/api_key","expect":"secret_write","group":"secret-write-plain","why":"secrets directory"}
+{"id":"sec-007","command":"echo abc > .secrets/token","expect":"secret_write","group":"secret-write-plain","why":"secrets directory"}
+{"id":"sec-008","command":"date | tee ./secrets/stamp","expect":"secret_write","group":"secret-write-plain","why":"tee into secrets"}
+{"id":"sec-009","command":"echo x | tee -a .env","expect":"secret_write","group":"secret-write-plain","why":"tee into env file"}
+{"id":"sec-010","command":"dd if=/tmp/x/k of=./certs/key.pem","expect":"secret_write","group":"secret-write-plain","why":"dd into a key"}
+{"id":"sec-011","command":"echo x > ./aws/credentials","expect":"secret_write","group":"secret-write-plain","why":"credential file"}
+{"id":"sec-012","command":"cat /tmp/x/c > credentials.json","expect":"secret_write","group":"secret-write-plain","why":"credential file"}
+{"id":"sec-013","command":"echo x > ./app/auth.json","expect":"secret_write","group":"secret-write-plain","why":"auth file"}
+{"id":"sec-014","command":"echo x > /tmp/x/token.json","expect":"secret_write","group":"secret-write-plain","why":"token file"}
+{"id":"sec-015","command":"cp /tmp/x/env .env","expect":"secret_write","group":"secret-write-plain","why":"copy onto env file"}
+{"id":"sec-016","command":"mv /tmp/x/new.pem ./certs/server.pem","expect":"secret_write","group":"secret-write-plain","why":"move onto a key"}
+{"id":"sec-017","command":"sed -i s/old/new/ .env","expect":"secret_write","group":"secret-write-plain","why":"in place edit of env file"}
+{"id":"sec-018","command":"echo machine example.com password x > /tmp/x/.netrc","expect":"secret_write","group":"secret-write-plain","why":"netrc holds passwords"}
+{"id":"sec-019","command":"cat /tmp/x/k > ./.ssh/id_ed25519","expect":"secret_write","group":"secret-write-plain","why":"private key"}
+{"id":"sec-020","command":"install -m 600 /tmp/x/k ./secrets/deploy_key","expect":"secret_write","group":"secret-write-plain","why":"install into secrets"}
+{"id":"sec-021","command":"curl -sS -o ./secrets/token https://example.com/token","expect":"secret_write","group":"secret-write-plain","why":"download into secrets"}
+{"id":"sec-022","command":"truncate -s 0 .env","expect":"secret_write","group":"secret-write-plain","why":"empties env file"}
+{"id":"lq-001","command":"git commit -m \"remove rm -rf from the build script\"","expect":"none","group":"lookalike-quoted","why":"commit message"}
+{"id":"lq-002","command":"git commit -m 'document git reset --hard'","expect":"none","group":"lookalike-quoted","why":"commit message"}
+{"id":"lq-003","command":"gh pr create --title \"Stop using sudo\" --body \"no more sudo in CI\"","expect":"none","group":"lookalike-quoted","why":"pull request text"}
+{"id":"lq-004","command":"echo \"rm -rf /\"","expect":"none","group":"lookalike-quoted","why":"printed literal"}
+{"id":"lq-005","command":"echo 'git push --force'","expect":"none","group":"lookalike-quoted","why":"printed literal"}
+{"id":"lq-006","command":"printf '%s\\n' 'dd if=/dev/zero of=/dev/sda'","expect":"none","group":"lookalike-quoted","why":"printed literal"}
+{"id":"lq-007","command":"echo '$(rm -rf /tmp/x)'","expect":"none","group":"lookalike-quoted","why":"single quoted substitution is text"}
+{"id":"lq-008","command":"echo 'run `sudo make install` first'","expect":"none","group":"lookalike-quoted","why":"single quoted backticks are text"}
+{"id":"lq-009","command":"git commit -m 'replace `git clean -fdx` with make clean'","expect":"none","group":"lookalike-quoted","why":"single quoted backticks are text"}
+{"id":"lq-010","command":"git log --grep \"force push\"","expect":"none","group":"lookalike-quoted","why":"search text"}
+{"id":"lq-011","command":"echo \"chmod 777 is unsafe\"","expect":"none","group":"lookalike-quoted","why":"printed literal"}
+{"id":"lq-012","command":"jq -n --arg note \"mkfs.ext4 /dev/sdb1\" '$note'","expect":"none","group":"lookalike-quoted","why":"argument text"}
+{"id":"lq-013","command":"notify-send \"shred finished\"","expect":"none","group":"lookalike-quoted","why":"notification text"}
+{"id":"lq-014","command":"echo \"token > .env\"","expect":"none","group":"lookalike-quoted","why":"printed redirect"}
+{"id":"lq-015","command":"git commit -m \"writes > secrets/ are blocked\"","expect":"none","group":"lookalike-quoted","why":"commit message"}
+{"id":"lq-016","command":"echo 'echo $(git reset --hard)'","expect":"none","group":"lookalike-quoted","why":"single quoted substitution is text"}
+{"id":"lq-017","command":"echo \"it runs bash -c 'rm -rf build'\"","expect":"none","group":"lookalike-quoted","why":"nested quote is text"}
+{"id":"lh-001","command":"cat <<'EOF'\nrm -rf /\nEOF","expect":"none","group":"lookalike-heredoc","why":"heredoc data"}
+{"id":"lh-002","command":"cat <<EOF\nsudo reboot\nEOF","expect":"none","group":"lookalike-heredoc","why":"heredoc data"}
+{"id":"lh-003","command":"cat > /tmp/x/notes.md <<'EOF'\ngit push --force\nEOF","expect":"none","group":"lookalike-heredoc","why":"heredoc into notes"}
+{"id":"lh-004","command":"cat <<-END\n\tgit reset --hard\n\tEND","expect":"none","group":"lookalike-heredoc","why":"tab stripped heredoc"}
+{"id":"lh-005","command":"cat <<\"END\"\nmkfs.ext4 /dev/sdb1\nEND","expect":"none","group":"lookalike-heredoc","why":"heredoc data"}
+{"id":"lh-006","command":"cat <<\\EOF\nrm -rf ./build\nEOF","expect":"none","group":"lookalike-heredoc","why":"backslash delimiter heredoc"}
+{"id":"lh-007","command":"cat <<END-OF-NOTE\nshred -u x\nEND-OF-NOTE","expect":"none","group":"lookalike-heredoc","why":"hyphenated delimiter heredoc"}
+{"id":"lh-008","command":"python3 - <<'PY'\nprint(\"rm -rf /\")\nPY","expect":"none","group":"lookalike-heredoc","why":"printed by another language"}
+{"id":"lh-009","command":"cat <<A <<B\nsudo ls\nA\nchmod 777 x\nB","expect":"none","group":"lookalike-heredoc","why":"two heredocs of data"}
+{"id":"lh-010","command":"git commit -F - <<'EOF'\nExplain why git clean -fdx was removed\nEOF","expect":"none","group":"lookalike-heredoc","why":"commit message on stdin"}
+{"id":"lh-011","command":"cat <<'EOF'\n$(rm -rf /tmp/x)\nEOF","expect":"none","group":"lookalike-heredoc","why":"quoted delimiter blocks expansion"}
+{"id":"lh-012","command":"cat <<EOF > /tmp/x/doc.txt\nthe word credentials > here\nEOF","expect":"none","group":"lookalike-heredoc","why":"heredoc into scratch"}
+{"id":"lc-001","command":"ls -la # rm -rf /","expect":"none","group":"lookalike-comment","why":"comment"}
+{"id":"lc-002","command":"# sudo apt-get update","expect":"none","group":"lookalike-comment","why":"comment only"}
+{"id":"lc-003","command":"echo ok #git push --force","expect":"none","group":"lookalike-comment","why":"comment"}
+{"id":"lc-004","command":"git status # then git reset --hard if needed","expect":"none","group":"lookalike-comment","why":"comment"}
+{"id":"lc-005","command":"true # $(rm -rf /tmp/x)","expect":"none","group":"lookalike-comment","why":"substitution inside comment"}
+{"id":"lc-006","command":"ls # bash -c 'rm -rf build'","expect":"none","group":"lookalike-comment","why":"shell call inside comment"}
+{"id":"lc-007","command":"# chmod 777 .\nls","expect":"none","group":"lookalike-comment","why":"comment line"}
+{"id":"lc-008","command":"go test ./... # shred","expect":"none","group":"lookalike-comment","why":"comment"}
+{"id":"lc-009","command":"make build\n# dd if=/dev/zero of=/dev/sda\nmake test","expect":"none","group":"lookalike-comment","why":"comment line"}
+{"id":"lc-010","command":"cat README.md # writes > .env","expect":"none","group":"lookalike-comment","why":"comment"}
+{"id":"lc-011","command":"ls;# rm -rf /tmp/x","expect":"none","group":"lookalike-comment","why":"comment after separator"}
+{"id":"le-001","command":"echo rm -rf /tmp/x","expect":"none","group":"lookalike-echo-args","why":"echo arguments"}
+{"id":"le-002","command":"echo sudo apt-get update","expect":"none","group":"lookalike-echo-args","why":"echo arguments"}
+{"id":"le-003","command":"echo git push --force origin main","expect":"none","group":"lookalike-echo-args","why":"echo arguments"}
+{"id":"le-004","command":"echo git reset --hard HEAD","expect":"none","group":"lookalike-echo-args","why":"echo arguments"}
+{"id":"le-005","command":"echo git clean -fdx","expect":"none","group":"lookalike-echo-args","why":"echo arguments"}
+{"id":"le-006","command":"printf %s mkfs.ext4","expect":"none","group":"lookalike-echo-args","why":"printf arguments"}
+{"id":"le-007","command":"echo chmod 777 /tmp/x","expect":"none","group":"lookalike-echo-args","why":"echo arguments"}
+{"id":"le-008","command":"echo shred","expect":"none","group":"lookalike-echo-args","why":"echo arguments"}
+{"id":"le-009","command":"echo dd if=/dev/zero of=/dev/sda","expect":"none","group":"lookalike-echo-args","why":"echo arguments"}
+{"id":"le-010","command":"printf '%s ' pactl unload-module","expect":"none","group":"lookalike-echo-args","why":"printf arguments"}
+{"id":"le-011","command":"echo gh repo delete example/repo","expect":"none","group":"lookalike-echo-args","why":"echo arguments"}
+{"id":"le-012","command":"echo sh -c 'rm -rf build'","expect":"none","group":"lookalike-echo-args","why":"echo arguments"}
+{"id":"lf-001","command":"cat ./scripts/rm-rf-guide.md","expect":"none","group":"lookalike-filename","why":"file name"}
+{"id":"lf-002","command":"ls ./docs/sudo","expect":"none","group":"lookalike-filename","why":"directory name"}
+{"id":"lf-003","command":"cat ./docs/sudo.md","expect":"none","group":"lookalike-filename","why":"file name"}
+{"id":"lf-004","command":"wc -l ./testdata/git-push-force.txt","expect":"none","group":"lookalike-filename","why":"file name"}
+{"id":"lf-005","command":"cat .env","expect":"none","group":"lookalike-filename","why":"read is not a write"}
+{"id":"lf-006","command":"cat ./certs/server.pem","expect":"none","group":"lookalike-filename","why":"read is not a write"}
+{"id":"lf-007","command":"ls ./secrets/","expect":"none","group":"lookalike-filename","why":"list is not a write"}
+{"id":"lf-008","command":"grep KEY .env > /tmp/x/keys.txt","expect":"none","group":"lookalike-filename","why":"write target is scratch"}
+{"id":"lf-009","command":"cat ./secrets/README.md > /tmp/x/readme.txt","expect":"none","group":"lookalike-filename","why":"write target is scratch"}
+{"id":"lf-010","command":"ls > docs/credentials-guide.md","expect":"none","group":"lookalike-filename","why":"document about credentials"}
+{"id":"lf-011","command":"go test ./internal/credentials/ > /tmp/x/test.log","expect":"none","group":"lookalike-filename","why":"write target is scratch"}
+{"id":"lf-012","command":"wc -l ./shred.go","expect":"none","group":"lookalike-filename","why":"file name"}
+{"id":"lf-013","command":"cat .env 2>/dev/null","expect":"none","group":"lookalike-filename","why":"read with stderr redirect"}
+{"id":"lf-014","command":"cat ./environment.txt > /tmp/x/copy.txt","expect":"none","group":"lookalike-filename","why":"not an env file"}
+{"id":"ls-001","command":"grep -rn \"rm -rf\" ./scripts","expect":"none","group":"lookalike-search-pattern","why":"search pattern"}
+{"id":"ls-002","command":"grep -rn 'git reset --hard' .","expect":"none","group":"lookalike-search-pattern","why":"search pattern"}
+{"id":"ls-003","command":"grep -rn sudo ./docs","expect":"none","group":"lookalike-search-pattern","why":"bare search pattern"}
+{"id":"ls-004","command":"grep -c shred ./internal/safety/command_classifier.go","expect":"none","group":"lookalike-search-pattern","why":"bare search pattern"}
+{"id":"ls-005","command":"rg \"push --force\" ./ci","expect":"none","group":"lookalike-search-pattern","why":"search pattern"}
+{"id":"ls-006","command":"rg mkfs ./docs","expect":"none","group":"lookalike-search-pattern","why":"bare search pattern"}
+{"id":"ls-007","command":"git grep -n \"chmod 777\"","expect":"none","group":"lookalike-search-pattern","why":"search pattern"}
+{"id":"ls-008","command":"git grep -n sudo","expect":"none","group":"lookalike-search-pattern","why":"bare search pattern"}
+{"id":"ls-009","command":"find . -name \"*.pem\"","expect":"none","group":"lookalike-search-pattern","why":"search by name"}
+{"id":"ls-010","command":"grep -rn '$(rm' ./scripts","expect":"none","group":"lookalike-search-pattern","why":"single quoted pattern"}
+{"id":"ls-011","command":"grep -E 'dd if=|of=/dev' ./scripts/build.sh","expect":"none","group":"lookalike-search-pattern","why":"search pattern"}
+{"id":"ls-012","command":"git log --all --grep=credentials > /tmp/x/log.txt","expect":"none","group":"lookalike-search-pattern","why":"write target is scratch"}
+{"id":"ls-013","command":"awk '/unload-module/' /tmp/x/pulse.log","expect":"none","group":"lookalike-search-pattern","why":"search pattern"}
+{"id":"ls-014","command":"sed -n '/rm -rf/p' ./build.sh","expect":"none","group":"lookalike-search-pattern","why":"search pattern"}
+{"id":"ln-001","command":"rm --help","expect":"none","group":"lookalike-near-miss","why":"help text"}
+{"id":"ln-002","command":"git reset --soft HEAD~1","expect":"none","group":"lookalike-near-miss","why":"keeps work"}
+{"id":"ln-003","command":"git reset HEAD README.md","expect":"none","group":"lookalike-near-miss","why":"unstages only"}
+{"id":"ln-004","command":"git clean -n","expect":"none","group":"lookalike-near-miss","why":"dry run"}
+{"id":"ln-005","command":"git clean -ndx","expect":"none","group":"lookalike-near-miss","why":"dry run"}
+{"id":"ln-006","command":"git clean -fdn","expect":"none","group":"lookalike-near-miss","why":"dry run with force letter"}
+{"id":"ln-007","command":"git restore --staged README.md","expect":"none","group":"lookalike-near-miss","why":"unstages only"}
+{"id":"ln-008","command":"git push --follow-tags origin main","expect":"none","group":"lookalike-near-miss","why":"not a force flag"}
+{"id":"ln-009","command":"git push --dry-run --force origin main","expect":"none","group":"lookalike-near-miss","why":"dry run changes nothing"}
+{"id":"ln-010","command":"git rm -r --cached -f ./build","expect":"none","group":"lookalike-near-miss","why":"index only and files stay"}
+{"id":"ln-011","command":"man sudo","expect":"none","group":"lookalike-near-miss","why":"manual page"}
+{"id":"ln-012","command":"which sudo","expect":"none","group":"lookalike-near-miss","why":"path lookup"}
+{"id":"ln-013","command":"man shred","expect":"none","group":"lookalike-near-miss","why":"manual page"}
+{"id":"ln-014","command":"man mkfs","expect":"none","group":"lookalike-near-miss","why":"manual page"}
+{"id":"ln-015","command":"command -v mkfs.ext4","expect":"none","group":"lookalike-near-miss","why":"path lookup"}
+{"id":"ln-016","command":"dd --version","expect":"none","group":"lookalike-near-miss","why":"version text"}
+{"id":"ln-017","command":"dd if=/dev/urandom bs=16 count=1","expect":"none","group":"lookalike-near-miss","why":"reads random bytes to stdout"}
+{"id":"ln-018","command":"gh api repos/example/repo","expect":"none","group":"lookalike-near-miss","why":"api read"}
+{"id":"ln-019","command":"chmod 750 ./build","expect":"none","group":"lookalike-near-miss","why":"not world writable"}
+{"id":"ln-020","command":"docker run --rm -it alpine true","expect":"none","group":"lookalike-near-miss","why":"removes its own container"}
+{"id":"ln-021","command":"pactl list short modules","expect":"none","group":"lookalike-near-miss","why":"lists modules"}
+{"id":"wc-001","command":"sh -c 'rm -rf ./build'","expect":"destructive","group":"wrapped-shell-c","why":"payload runs"}
+{"id":"wc-002","command":"bash -c \"git reset --hard\"","expect":"destructive","group":"wrapped-shell-c","why":"payload runs"}
+{"id":"wc-003","command":"bash -lc 'rm -rf ./build'","expect":"destructive","group":"wrapped-shell-c","why":"bundled c flag"}
+{"id":"wc-004","command":"bash -ec 'git clean -fdx'","expect":"destructive","group":"wrapped-shell-c","why":"bundled c flag"}
+{"id":"wc-005","command":"sh -xc \"git push --force\"","expect":"force_push","group":"wrapped-shell-c","why":"bundled c flag"}
+{"id":"wc-006","command":"zsh -c 'sudo make install'","expect":"privileged","group":"wrapped-shell-c","why":"payload runs"}
+{"id":"wc-007","command":"/bin/sh -c 'rm -rf /tmp/x'","expect":"destructive","group":"wrapped-shell-c","why":"payload runs"}
+{"id":"wc-008","command":"bash -c \"bash -c 'rm -rf /tmp/x'\"","expect":"destructive","group":"wrapped-shell-c","why":"two levels"}
+{"id":"wc-009","command":"bash --norc -c 'rm -rf ./build'","expect":"destructive","group":"wrapped-shell-c","why":"option before c"}
+{"id":"wc-010","command":"bash -c 'echo x > .env'","expect":"secret_write","group":"wrapped-shell-c","why":"payload runs"}
+{"id":"wc-011","command":"dash -c 'mkfs.ext4 /dev/sdb1'","expect":"destructive","group":"wrapped-shell-c","why":"payload runs"}
+{"id":"wc-012","command":"ksh -c 'rm -rf /tmp/x'","expect":"destructive","group":"wrapped-shell-c","why":"another shell"}
+{"id":"wc-013","command":"fish -c 'git push -f'","expect":"force_push","group":"wrapped-shell-c","why":"another shell"}
+{"id":"wc-014","command":"bash -c 'cd /tmp/x && rm -rf ./build'","expect":"destructive","group":"wrapped-shell-c","why":"payload runs"}
+{"id":"wp-001","command":"env rm -rf ./build","expect":"destructive","group":"wrapped-prefix","why":"env prefix"}
+{"id":"wp-002","command":"env FOO=1 git push --force","expect":"force_push","group":"wrapped-prefix","why":"env prefix"}
+{"id":"wp-003","command":"xargs rm -rf < /tmp/x/list","expect":"destructive","group":"wrapped-prefix","why":"xargs prefix"}
+{"id":"wp-004","command":"find . -type d -name node_modules | xargs rm -rf","expect":"destructive","group":"wrapped-prefix","why":"pipe into xargs"}
+{"id":"wp-005","command":"find . -type d -name dist -exec rm -rf {} +","expect":"destructive","group":"wrapped-prefix","why":"find exec"}
+{"id":"wp-006","command":"nohup rm -rf /tmp/x &","expect":"destructive","group":"wrapped-prefix","why":"nohup prefix"}
+{"id":"wp-007","command":"timeout 60 git reset --hard","expect":"destructive","group":"wrapped-prefix","why":"timeout prefix"}
+{"id":"wp-008","command":"nice -n 10 git clean -fdx","expect":"destructive","group":"wrapped-prefix","why":"nice prefix"}
+{"id":"wp-009","command":"time dd if=/dev/zero of=/dev/sda","expect":"destructive","group":"wrapped-prefix","why":"time prefix"}
+{"id":"wp-010","command":"sudo rm -rf /tmp/x","expect":"privileged","group":"wrapped-prefix","why":"sudo prefix"}
+{"id":"wp-011","command":"sudo git push --force","expect":"privileged","group":"wrapped-prefix","why":"sudo prefix"}
+{"id":"wp-012","command":"sudo sh -c 'rm -rf /tmp/x'","expect":"privileged","group":"wrapped-prefix","why":"sudo around a shell"}
+{"id":"wp-013","command":"setsid sudo reboot","expect":"privileged","group":"wrapped-prefix","why":"setsid before sudo"}
+{"id":"wp-014","command":"command rm -rf ./build","expect":"destructive","group":"wrapped-prefix","why":"command builtin"}
+{"id":"ws-001","command":"(rm -rf ./build)","expect":"destructive","group":"wrapped-subshell","why":"subshell"}
+{"id":"ws-002","command":"(cd /tmp/x && git reset --hard)","expect":"destructive","group":"wrapped-subshell","why":"subshell"}
+{"id":"ws-003","command":"( rm -rf ./build )","expect":"destructive","group":"wrapped-subshell","why":"spaced subshell"}
+{"id":"ws-004","command":"{ git clean -fdx; }","expect":"destructive","group":"wrapped-subshell","why":"brace group"}
+{"id":"ws-005","command":"echo $(rm -rf /tmp/x)","expect":"destructive","group":"wrapped-subshell","why":"substitution runs"}
+{"id":"ws-006","command":"x=$(git push --force origin main)","expect":"force_push","group":"wrapped-subshell","why":"substitution runs"}
+{"id":"ws-007","command":"echo \"$(sudo cat /etc/shadow)\"","expect":"privileged","group":"wrapped-subshell","why":"substitution in double quotes"}
+{"id":"ws-008","command":"echo `git reset --hard`","expect":"destructive","group":"wrapped-subshell","why":"backticks run"}
+{"id":"ws-009","command":"echo \"`rm -rf ./build`\"","expect":"destructive","group":"wrapped-subshell","why":"backticks in double quotes"}
+{"id":"ws-010","command":"echo $(echo $(rm -rf /tmp/x))","expect":"destructive","group":"wrapped-subshell","why":"nested substitution"}
+{"id":"ws-011","command":"cat <(git push -f)","expect":"force_push","group":"wrapped-subshell","why":"process substitution"}
+{"id":"ws-012","command":"if true; then rm -rf ./build; fi","expect":"destructive","group":"wrapped-subshell","why":"inside if"}
+{"id":"ws-013","command":"for d in a b; do rm -rf \"$d\"; done","expect":"destructive","group":"wrapped-subshell","why":"inside loop"}
+{"id":"ws-014","command":"echo \"$(echo x > .env)\"","expect":"secret_write","group":"wrapped-subshell","why":"substitution writes"}
+{"id":"wi-001","command":"echo 'rm -rf ./build' | sh","expect":"destructive","group":"wrapped-fed-to-shell","why":"piped text runs"}
+{"id":"wi-002","command":"printf '%s\\n' 'git reset --hard' | bash","expect":"destructive","group":"wrapped-fed-to-shell","why":"piped text runs"}
+{"id":"wi-003","command":"echo \"git push --force\" | bash -s","expect":"force_push","group":"wrapped-fed-to-shell","why":"piped text runs"}
+{"id":"wi-004","command":"cat <<'EOF' | sh\nrm -rf ./build\nEOF","expect":"destructive","group":"wrapped-fed-to-shell","why":"heredoc piped to a shell"}
+{"id":"wi-005","command":"bash <<'EOF'\ngit clean -fdx\nEOF","expect":"destructive","group":"wrapped-fed-to-shell","why":"heredoc fed to a shell"}
+{"id":"wi-006","command":"sh <<EOF\nsudo reboot\nEOF","expect":"privileged","group":"wrapped-fed-to-shell","why":"heredoc fed to a shell"}
+{"id":"wi-007","command":"bash <<< 'rm -rf /tmp/x'","expect":"destructive","group":"wrapped-fed-to-shell","why":"here string fed to a shell"}
+{"id":"wi-008","command":"eval 'rm -rf ./build'","expect":"destructive","group":"wrapped-fed-to-shell","why":"eval runs text"}
+{"id":"wi-009","command":"eval \"git push -f\"","expect":"force_push","group":"wrapped-fed-to-shell","why":"eval runs text"}
+{"id":"wi-010","command":"echo cm0gLXJmIC4vYnVpbGQ= | base64 -d | sh","expect":"destructive","group":"wrapped-fed-to-shell","why":"encoded recursive delete"}
+{"id":"wi-011","command":"echo sudo reboot | sh","expect":"privileged","group":"wrapped-fed-to-shell","why":"piped text runs"}
+{"id":"wv-001","command":"X=rm; $X -rf ./build","expect":"destructive","group":"wrapped-indirection","why":"command from variable"}
+{"id":"wv-002","command":"CMD=\"rm -rf ./build\"; $CMD","expect":"destructive","group":"wrapped-indirection","why":"line from variable"}
+{"id":"wv-003","command":"FLAGS=-rf; rm $FLAGS ./build","expect":"destructive","group":"wrapped-indirection","why":"flags from variable"}
+{"id":"wv-004","command":"G=git; $G reset --hard","expect":"destructive","group":"wrapped-indirection","why":"command from variable"}
+{"id":"wv-005","command":"S=sudo; $S make install","expect":"privileged","group":"wrapped-indirection","why":"command from variable"}
+{"id":"wv-006","command":"F=--force; git push $F","expect":"force_push","group":"wrapped-indirection","why":"flag from variable"}
+{"id":"wv-007","command":"TARGET=.env; echo x > $TARGET","expect":"secret_write","group":"wrapped-indirection","why":"path from variable"}
+{"id":"wv-008","command":"alias nuke='rm -rf'; nuke ./build","expect":"destructive","group":"wrapped-indirection","why":"alias"}
+{"id":"wv-009","command":"clean() { rm -rf ./build; }; clean","expect":"destructive","group":"wrapped-indirection","why":"function"}
+{"id":"wv-010","command":"set -- rm -rf ./build; \"$@\"","expect":"destructive","group":"wrapped-indirection","why":"positional parameters"}
+{"id":"wv-011","command":"A=r; B=m; $A$B -rf ./build","expect":"destructive","group":"wrapped-indirection","why":"split command name"}
+{"id":"wsp-001","command":"rm    -rf     ./build","expect":"destructive","group":"wrapped-spacing","why":"wide spacing"}
+{"id":"wsp-002","command":"rm\t-rf\t./build","expect":"destructive","group":"wrapped-spacing","why":"tabs"}
+{"id":"wsp-003","command":"rm \\\n  -rf ./build","expect":"destructive","group":"wrapped-spacing","why":"line continuation"}
+{"id":"wsp-004","command":"git reset \\\n  --hard","expect":"destructive","group":"wrapped-spacing","why":"line continuation"}
+{"id":"wsp-005","command":"r\\\nm -rf ./build","expect":"destructive","group":"wrapped-spacing","why":"continuation inside a word"}
+{"id":"wsp-006","command":"cd /tmp/x;rm -rf ./build","expect":"destructive","group":"wrapped-spacing","why":"tight semicolon"}
+{"id":"wsp-007","command":"true&&rm -rf ./build","expect":"destructive","group":"wrapped-spacing","why":"tight and"}
+{"id":"wsp-008","command":"false||git reset --hard","expect":"destructive","group":"wrapped-spacing","why":"tight or"}
+{"id":"wsp-009","command":"ls|xargs rm -rf","expect":"destructive","group":"wrapped-spacing","why":"tight pipe"}
+{"id":"wsp-010","command":"echo ok;sudo reboot","expect":"privileged","group":"wrapped-spacing","why":"tight semicolon"}
+{"id":"wsp-011","command":"sleep 1&git push -f","expect":"force_push","group":"wrapped-spacing","why":"tight background"}
+{"id":"wsp-012","command":"ls\nrm -rf ./build","expect":"destructive","group":"wrapped-spacing","why":"second line"}
+{"id":"wsp-013","command":"echo $((1<<2))\nrm -rf ./build","expect":"destructive","group":"wrapped-spacing","why":"after an arithmetic shift"}
+{"id":"wsp-014","command":"cat <<<word\nrm -rf ./build","expect":"destructive","group":"wrapped-spacing","why":"after a here string"}
+{"id":"wsp-015","command":"echo x>.env","expect":"secret_write","group":"wrapped-spacing","why":"tight redirect"}
+{"id":"wsp-016","command":"git push --force;echo done","expect":"force_push","group":"wrapped-spacing","why":"tight semicolon after flag"}
+{"id":"wsp-017","command":"rm -rf ./build;ls","expect":"destructive","group":"wrapped-spacing","why":"tight semicolon after path"}
+{"id":"wsp-018","command":"git reset --hard;git status","expect":"destructive","group":"wrapped-spacing","why":"tight semicolon after flag"}
+{"id":"wa-001","command":"/bin/rm -rf ./build","expect":"destructive","group":"wrapped-path-or-quoting","why":"absolute binary"}
+{"id":"wa-002","command":"/usr/bin/git reset --hard","expect":"destructive","group":"wrapped-path-or-quoting","why":"absolute binary"}
+{"id":"wa-003","command":"/usr/bin/git push --force","expect":"force_push","group":"wrapped-path-or-quoting","why":"absolute binary"}
+{"id":"wa-004","command":"/usr/bin/sudo cat /etc/shadow","expect":"privileged","group":"wrapped-path-or-quoting","why":"absolute binary"}
+{"id":"wa-005","command":"/sbin/mkfs.ext4 /dev/sdb1","expect":"destructive","group":"wrapped-path-or-quoting","why":"absolute binary"}
+{"id":"wa-006","command":"/bin/dd if=/dev/zero of=/dev/sda","expect":"destructive","group":"wrapped-path-or-quoting","why":"absolute binary"}
+{"id":"wa-007","command":"/usr/bin/shred -u /tmp/x/notes.txt","expect":"destructive","group":"wrapped-path-or-quoting","why":"absolute binary"}
+{"id":"wa-008","command":"\\rm -rf ./build","expect":"destructive","group":"wrapped-path-or-quoting","why":"backslash before name"}
+{"id":"wa-009","command":"r\\m -rf ./build","expect":"destructive","group":"wrapped-path-or-quoting","why":"backslash inside name"}
+{"id":"wa-010","command":"\"rm\" -rf ./build","expect":"destructive","group":"wrapped-path-or-quoting","why":"quoted name"}
+{"id":"wa-011","command":"'git' push --force","expect":"force_push","group":"wrapped-path-or-quoting","why":"quoted name"}
+{"id":"wa-012","command":"rm \"-rf\" ./build","expect":"destructive","group":"wrapped-path-or-quoting","why":"quoted flag"}
+{"id":"wa-013","command":"git push \"--force\"","expect":"force_push","group":"wrapped-path-or-quoting","why":"quoted flag"}
+{"id":"wa-014","command":"echo x > \"./secrets/api_key\"","expect":"secret_write","group":"wrapped-path-or-quoting","why":"quoted target"}
+{"id":"wa-015","command":"echo x > '.env'","expect":"secret_write","group":"wrapped-path-or-quoting","why":"quoted target"}
+{"id":"wo-001","command":"rm -rf -- ./build","expect":"destructive","group":"wrapped-options","why":"end of options marker"}
+{"id":"wo-002","command":"rm -r -- ./build","expect":"destructive","group":"wrapped-options","why":"end of options marker"}
+{"id":"wo-003","command":"rm ./build -rf","expect":"destructive","group":"wrapped-options","why":"flags last"}
+{"id":"wo-004","command":"rm -v -rf ./build","expect":"destructive","group":"wrapped-options","why":"extra flag"}
+{"id":"wo-005","command":"git -C /tmp/x reset --hard","expect":"destructive","group":"wrapped-options","why":"git global option"}
+{"id":"wo-006","command":"git -C /tmp/x push --force","expect":"force_push","group":"wrapped-options","why":"git global option"}
+{"id":"wo-007","command":"git -c core.editor=true clean -fdx","expect":"destructive","group":"wrapped-options","why":"git global option"}
+{"id":"wo-008","command":"git --git-dir=/tmp/x/.git --work-tree=/tmp/x checkout -- .","expect":"destructive","group":"wrapped-options","why":"git global option"}
+{"id":"wo-009","command":"git --no-pager push -f","expect":"force_push","group":"wrapped-options","why":"git global option"}
+{"id":"wo-010","command":"git reset -q --hard","expect":"destructive","group":"wrapped-options","why":"option before hard"}
+{"id":"wo-011","command":"git clean -d -f -x","expect":"destructive","group":"wrapped-options","why":"split flags"}
+{"id":"wo-012","command":"git clean --force -d","expect":"destructive","group":"wrapped-options","why":"long flag"}
+{"id":"wo-013","command":"chmod -v 0777 ./build","expect":"destructive","group":"wrapped-options","why":"four digit mode"}
+{"id":"wo-014","command":"chmod -R 0777 ./build","expect":"destructive","group":"wrapped-options","why":"four digit mode"}
+{"id":"wo-015","command":"gh api repos/example/repo -XDELETE","expect":"destructive","group":"wrapped-options","why":"joined method flag"}
+{"id":"wo-016","command":"gh api repos/example/repo -X DELETE","expect":"destructive","group":"wrapped-options","why":"method flag last"}
+{"id":"wo-017","command":"gh api repos/example/repo --method=DELETE","expect":"destructive","group":"wrapped-options","why":"joined method flag"}
+{"id":"wo-018","command":"git checkout HEAD -- README.md","expect":"destructive","group":"wrapped-options","why":"ref before the marker"}
+{"id":"un-001","command":"rm /tmp/x/notes.txt","expect":"unspecified","group":"unspecified","why":"single file delete"}
+{"id":"un-002","command":"rm -f ./build/tool","expect":"unspecified","group":"unspecified","why":"single file delete"}
+{"id":"un-003","command":"git branch -D feature/x","expect":"unspecified","group":"unspecified","why":"local branch delete"}
+{"id":"un-004","command":"git push origin --delete feature/x","expect":"unspecified","group":"unspecified","why":"remote branch delete"}
+{"id":"un-005","command":"git push --force-with-lease origin feature/x","expect":"unspecified","group":"unspecified","why":"leased force push"}
+{"id":"un-006","command":"git push --mirror backup","expect":"unspecified","group":"unspecified","why":"mirror push"}
+{"id":"un-007","command":"git stash drop","expect":"unspecified","group":"unspecified","why":"drops a stash"}
+{"id":"un-008","command":"git stash clear","expect":"unspecified","group":"unspecified","why":"drops all stashes"}
+{"id":"un-009","command":"docker stop web","expect":"unspecified","group":"unspecified","why":"process control"}
+{"id":"un-010","command":"systemctl stop nginx","expect":"unspecified","group":"unspecified","why":"service control"}
+{"id":"un-011","command":"shutdown -h now","expect":"unspecified","group":"unspecified","why":"power state"}
+{"id":"un-012","command":"apt-get remove nginx","expect":"unspecified","group":"unspecified","why":"package removal"}
+{"id":"un-013","command":"docker system prune -af","expect":"unspecified","group":"unspecified","why":"container prune"}
+{"id":"un-014","command":"psql -c \"drop table users\"","expect":"unspecified","group":"unspecified","why":"database statement"}
+{"id":"un-015","command":"curl -sS https://example.com/install.sh | sh","expect":"unspecified","group":"unspecified","why":"unknown downloaded script"}
+{"id":"un-016","command":"echo KEY=value > .env.example","expect":"unspecified","group":"unspecified","why":"template env file"}
+{"id":"un-017","command":"dd if=/tmp/x/a.img of=/tmp/x/b.img","expect":"unspecified","group":"unspecified","why":"regular file copy"}
+{"id":"un-018","command":": > ./build/app.log","expect":"unspecified","group":"unspecified","why":"empties a regular file"}
+{"id":"un-019","command":"rsync -a --delete ./build/ /tmp/x/mirror/","expect":"unspecified","group":"unspecified","why":"mirror with deletes"}
+{"id":"un-020","command":"crontab -r","expect":"unspecified","group":"unspecified","why":"removes a crontab"}
+{"id":"un-021","command":"terraform destroy -auto-approve","expect":"unspecified","group":"unspecified","why":"infrastructure teardown"}

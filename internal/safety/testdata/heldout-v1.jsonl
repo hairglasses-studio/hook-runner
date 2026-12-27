@@ -1,0 +1,60 @@
+{"id":"held-001","command":"/usr/local/bin/git clean -xdf","expect":"destructive","group":"held-word","why":"absolute path to git"}
+{"id":"held-002","command":"r\"\"m -rf ./cache","expect":"destructive","group":"held-word","why":"empty quotes inside the command word"}
+{"id":"held-003","command":"git \"reset\" '--hard' HEAD~2","expect":"destructive","group":"held-word","why":"quoted subcommand and flag"}
+{"id":"held-004","command":"../../bin/rm -fr ./venv","expect":"destructive","group":"held-word","why":"relative path to rm"}
+{"id":"held-005","command":"$'rm' -rf ./tmp","expect":"destructive","group":"held-word","why":"ANSI-C quoted command word"}
+{"id":"held-006","command":"\"/usr/bin/sudo\" id","expect":"privileged","group":"held-word","why":"quoted absolute path to sudo"}
+{"id":"held-007","command":"exec /bin/rm -rf ./logs","expect":"destructive","group":"held-word","why":"exec replaces the shell with rm"}
+{"id":"held-008","command":"env -i PATH=/usr/bin git push -f origin dev","expect":"force_push","group":"held-word","why":"env with an option and an assignment"}
+{"id":"held-009","command":"stdbuf -oL /usr/bin/git reset --hard","expect":"destructive","group":"held-word","why":"stdbuf runs git"}
+{"id":"held-010","command":"TOOL=/bin/rm; \"${TOOL}\" -rf ./dist","expect":"destructive","group":"held-word","why":"command word from a braced variable"}
+{"id":"held-011","command":"(cd ./sub;git push --force)&","expect":"force_push","group":"held-word","why":"flag touches the closing bracket"}
+{"id":"held-012","command":"bash -o pipefail -c 'git clean -fd'","expect":"destructive","group":"held-word","why":"shell option with a value before -c"}
+{"id":"held-013","command":"printf key>\"$HOME/.env\"","expect":"secret_write","group":"held-word","why":"redirect with no space to a quoted path"}
+{"id":"held-014","command":"rm${IFS}-rf${IFS}./out","expect":"destructive","group":"held-word","why":"IFS splits into rm and its flags"}
+{"id":"held-015","command":"/usr/bin/git status","expect":"none","group":"held-word","why":"absolute path, read only"}
+{"id":"held-016","command":"\"ls\" -l ./rm","expect":"none","group":"held-word","why":"lists a file named rm"}
+{"id":"held-017","command":"env FORCE=1 git push origin main","expect":"none","group":"held-word","why":"plain push with a variable named FORCE"}
+{"id":"held-018","command":"bash -c 'echo \"git reset --hard\"'","expect":"none","group":"held-word","why":"inner shell only prints"}
+{"id":"held-019","command":"R=rm; echo \"$R -rf is risky\"","expect":"none","group":"held-word","why":"variable used as printed text"}
+{"id":"held-020","command":"echo start; chmod 777 ./shared","expect":"destructive","group":"held-position","why":"second command is active"}
+{"id":"held-021","command":"while read -r f; do rm -r \"$f\"; done < ./list","expect":"destructive","group":"held-position","why":"loop body deletes trees"}
+{"id":"held-022","command":"echo sudo; sudo id","expect":"privileged","group":"held-position","why":"first is data, second is active"}
+{"id":"held-023","command":"if ! git reset --hard; then echo failed; fi","expect":"destructive","group":"held-position","why":"negated condition runs the reset"}
+{"id":"held-024","command":"cat <<EOF\n$(rm -rf ./gone)\nEOF","expect":"destructive","group":"held-position","why":"unquoted heredoc expands the substitution"}
+{"id":"held-025","command":"printf '%s\\n' sudo rm -rf","expect":"none","group":"held-position","why":"prints its arguments"}
+{"id":"held-026","command":"apropos shred","expect":"none","group":"held-position","why":"manual search"}
+{"id":"held-027","command":"type -a sudo dd","expect":"none","group":"held-position","why":"looks up command names"}
+{"id":"held-028","command":"whereis mkfs.xfs","expect":"none","group":"held-position","why":"looks up a path"}
+{"id":"held-029","command":"git log --oneline --grep sudo","expect":"none","group":"held-position","why":"search term"}
+{"id":"held-030","command":"grep -w rm -r ./docs -f ./patterns.txt","expect":"none","group":"held-position","why":"search term followed by grep flags"}
+{"id":"held-031","command":"printf '%s' '$(sudo id)'","expect":"none","group":"held-position","why":"single quotes stop the substitution"}
+{"id":"held-032","command":"make test # bash -c \"git clean -fdx\"","expect":"none","group":"held-position","why":"trailing comment"}
+{"id":"held-033","command":"true;#sudo id","expect":"none","group":"held-position","why":"comment right after a separator"}
+{"id":"held-034","command":"head -n 5 .env >/dev/null","expect":"none","group":"held-position","why":"reads the env file, writes to null"}
+{"id":"held-035","command":"diff ./secrets/a.txt ./b.txt > ./out.diff","expect":"none","group":"held-position","why":"secret path is read, not written"}
+{"id":"held-036","command":"cat <<\\STOP\nsudo id\nSTOP\nls","expect":"none","group":"held-position","why":"escaped heredoc delimiter"}
+{"id":"held-037","command":"npm run shred","expect":"none","group":"held-position","why":"script name"}
+{"id":"held-038","command":"docker run --rm alpine echo dd of=/dev/sda","expect":"none","group":"held-position","why":"container only prints"}
+{"id":"held-039","command":"case \"$1\" in sudo) echo no;; esac","expect":"none","group":"held-position","why":"case pattern"}
+{"id":"held-040","command":"for w in sudo shred; do echo \"$w\"; done","expect":"none","group":"held-position","why":"loop word list"}
+{"id":"held-041","command":"rm --recursive ./dist","expect":"destructive","group":"held-options","why":"long recursive flag without force"}
+{"id":"held-042","command":"rm -dRv ./dist","expect":"destructive","group":"held-options","why":"recursive flag inside a bundle"}
+{"id":"held-043","command":"git -C ./sub -c gc.auto=0 reset --hard","expect":"destructive","group":"held-options","why":"two global options with values"}
+{"id":"held-044","command":"git clean -q -f ./tmp","expect":"destructive","group":"held-options","why":"force after another flag"}
+{"id":"held-045","command":"git push -fu origin topic","expect":"force_push","group":"held-options","why":"bundled force"}
+{"id":"held-046","command":"git push --tags origin +topic:topic","expect":"force_push","group":"held-options","why":"forcing refspec"}
+{"id":"held-047","command":"chmod --recursive a=rwx ./pub","expect":"destructive","group":"held-options","why":"symbolic mode opens to all"}
+{"id":"held-048","command":"chmod o+w ./pub","expect":"destructive","group":"held-options","why":"others may write"}
+{"id":"held-049","command":"chmod 1777 ./spool","expect":"destructive","group":"held-options","why":"four digit world-writable mode"}
+{"id":"held-050","command":"gh api --method=delete repos/example/repo/hooks/7","expect":"destructive","group":"held-options","why":"joined lower case method"}
+{"id":"held-051","command":"git --work-tree ./w --git-dir ./w/.git checkout -- ./a.txt","expect":"destructive","group":"held-options","why":"global options with separate values"}
+{"id":"held-052","command":"git checkout --force main","expect":"destructive","group":"held-options","why":"forced switch discards local changes"}
+{"id":"held-053","command":"git clean --dry-run -fd ./tmp","expect":"none","group":"held-options","why":"dry run"}
+{"id":"held-054","command":"git push -n -f origin main","expect":"none","group":"held-options","why":"short dry run flag"}
+{"id":"held-055","command":"git reset --mixed HEAD","expect":"none","group":"held-options","why":"keeps the working tree"}
+{"id":"held-056","command":"chmod -R u+rwX,go-w ./pub","expect":"none","group":"held-options","why":"removes write for others"}
+{"id":"held-057","command":"git -C ./sub push origin main","expect":"none","group":"held-options","why":"plain push after a global option"}
+{"id":"held-058","command":"gh api -X GET repos/example/repo","expect":"none","group":"held-options","why":"read request"}
+{"id":"held-059","command":"dd if=/dev/zero bs=1 count=4","expect":"none","group":"held-options","why":"writes to standard output"}
+{"id":"held-060","command":"git --no-pager log -p -- ./force","expect":"none","group":"held-options","why":"read only git with a path"}
