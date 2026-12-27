@@ -62,9 +62,10 @@ func userHomeDirOrEmpty() string {
 	return home
 }
 
-// ClassifyCommand classifies active shell syntax while ignoring quoted
-// literals and heredoc bodies. Shell interpreter `-c` payloads and command
-// substitutions are recursively classified because those strings execute.
+// ClassifyCommand classifies each simple command in shell text by its command
+// word and options. Quoted arguments, comments and heredoc bodies are data.
+// Shell interpreter `-c` payloads, command substitutions and commands started
+// by a known launcher are classified too because they execute.
 func ClassifyCommand(command string) CommandClassification {
 	classified := classifyCommand(command)
 	if strings.TrimSpace(classified.ActiveText) == "" {
@@ -560,7 +561,8 @@ func isShellName(name string) bool {
 }
 
 // shellParser splits shell text into simple commands, following the parts that
-// run another command: substitutions, subshells and shell -c payloads.
+// run another command: substitutions, subshells and shell -c payloads. sources
+// holds the command and each payload that is not already part of its text.
 type shellParser struct {
 	variables  map[string]string
 	positional []string
@@ -569,17 +571,17 @@ type shellParser struct {
 }
 
 func parseShell(command string) ([]string, []shellCommand) {
-	parser := newShellParser()
+	parser := newShellParser(command)
 	parser.parse(command, 0)
 	return parser.sources, parser.commands
 }
 
-func newShellParser() *shellParser {
-	return &shellParser{variables: map[string]string{"IFS": " \t\n"}}
+func newShellParser(source string) *shellParser {
+	return &shellParser{variables: map[string]string{"IFS": " \t\n"}, sources: []string{source}}
 }
 
 func (p *shellParser) parseSeparately(text string, depth int) {
-	child := newShellParser()
+	child := newShellParser(text)
 	child.parse(text, depth)
 	p.sources = append(p.sources, child.sources...)
 	p.commands = append(p.commands, child.commands...)
@@ -589,7 +591,6 @@ func (p *shellParser) parse(text string, depth int) {
 	if depth > maxShellDepth {
 		return
 	}
-	p.sources = append(p.sources, text)
 	scan := shellScan{parser: p, text: text, depth: depth, quotedAt: -1}
 	for scan.pos < len(text) {
 		scan.step()
@@ -1171,7 +1172,9 @@ func (p *shellParser) run(command shellCommand, depth int) {
 			}
 			return
 		case "eval":
-			p.parse(strings.Join(command.args(), " "), depth+1)
+			text := strings.Join(command.args(), " ")
+			p.sources = append(p.sources, text)
+			p.parse(text, depth+1)
 			return
 		case "find":
 			p.findExec(command, depth)
@@ -1257,35 +1260,50 @@ var podWrapper = commandWrapper{
 }
 
 var commandWrappers = map[string]commandWrapper{
-	"builtin":     {},
-	"busybox":     {},
-	"chroot":      {operands: 1},
-	"chrt":        {values: "DPT", lookups: "mp", operands: 1},
-	"command":     {lookups: "vV"},
-	"doas":        {values: "Cu"},
-	"docker":      containerWrapper,
-	"env":         {values: "Cu", longValues: []string{"chdir", "unset"}, payload: "S"},
-	"exec":        {values: "a"},
-	"flock":       {values: "Ew", longValues: []string{"conflict-exit-code", "timeout"}, payload: "c", operands: 1},
-	"ionice":      {values: "cn", longValues: []string{"class", "classdata"}, lookups: "Ppu"},
-	"kubectl":     podWrapper,
-	"nice":        {values: "n", longValues: []string{"adjustment"}},
-	"nohup":       {},
-	"oc":          podWrapper,
-	"parallel":    {values: "IJNSaj", longValues: []string{"arg-file", "jobs"}},
-	"pkexec":      {longValues: []string{"user"}},
-	"podman":      containerWrapper,
-	"setsid":      {},
-	"ssh":         {values: "BDEFIJLOPQRSWbceilmopw", operands: 1, joinsArgs: true},
-	"stdbuf":      {values: "eio", longValues: []string{"error", "input", "output"}},
-	"strace":      {values: "EIOPSUXaeopsu"},
-	"sudo":        {values: "CDRTUghprtu", longValues: []string{"chdir", "group", "host", "prompt", "user"}},
-	"systemd-run": {values: "EHMpu", longValues: []string{"description", "property", "setenv", "slice", "unit", "working-directory"}},
-	"taskset":     {lookups: "p", operands: 1},
-	"time":        {values: "fo", longValues: []string{"format", "output"}},
-	"timeout":     {values: "ks", longValues: []string{"kill-after", "signal"}, operands: 1},
-	"watch":       {values: "n", longValues: []string{"interval"}, joinsArgs: true},
-	"xargs":       {values: "EILPadns", longValues: []string{"arg-file", "delimiter", "max-args", "max-chars", "max-procs"}},
+	"arch-chroot":      {values: "u", operands: 1},
+	"builtin":          {},
+	"bundle":           {subcommands: []string{"exec"}},
+	"busybox":          {},
+	"caffeinate":       {values: "tw"},
+	"chroot":           {operands: 1},
+	"chrt":             {values: "DPT", lookups: "mp", operands: 1},
+	"command":          {lookups: "vV"},
+	"dbus-run-session": {},
+	"direnv":           {subcommands: []string{"exec"}, operands: 1},
+	"doas":             {values: "Cu"},
+	"docker":           containerWrapper,
+	"docker-compose":   containerWrapper,
+	"env":              {values: "Cu", longValues: []string{"chdir", "unset"}, payload: "S"},
+	"exec":             {values: "a"},
+	"fakeroot":         {values: "bils"},
+	"flock":            {values: "Ew", longValues: []string{"conflict-exit-code", "timeout"}, payload: "c", operands: 1},
+	"ionice":           {values: "cn", longValues: []string{"class", "classdata"}, lookups: "Ppu"},
+	"kubectl":          podWrapper,
+	"nice":             {values: "n", longValues: []string{"adjustment"}},
+	"nohup":            {},
+	"npx":              {values: "p", longValues: []string{"package"}, payload: "c"},
+	"nsenter":          {values: "GSt", longValues: []string{"setgid", "setuid", "target"}},
+	"oc":               podWrapper,
+	"parallel":         {values: "IJNSaj", longValues: []string{"arg-file", "jobs"}},
+	"pipenv":           {subcommands: []string{"run"}},
+	"pkexec":           {longValues: []string{"user"}},
+	"podman":           containerWrapper,
+	"poetry":           {values: "CP", subcommands: []string{"run"}},
+	"runuser":          {values: "Ggu", longValues: []string{"group", "user"}, payload: "c"},
+	"script":           {values: "BEIOTmo", payload: "c"},
+	"setsid":           {},
+	"ssh":              {values: "BDEFIJLOPQRSWbceilmopw", operands: 1, joinsArgs: true},
+	"stdbuf":           {values: "eio", longValues: []string{"error", "input", "output"}},
+	"strace":           {values: "EIOPSUXaeopsu"},
+	"sudo":             {values: "CDRTUghprtu", longValues: []string{"chdir", "group", "host", "prompt", "user"}},
+	"systemd-run":      {values: "EHMpu", longValues: []string{"description", "property", "setenv", "slice", "unit", "working-directory"}},
+	"taskset":          {lookups: "p", operands: 1},
+	"time":             {values: "fo", longValues: []string{"format", "output"}},
+	"timeout":          {values: "ks", longValues: []string{"kill-after", "signal"}, operands: 1},
+	"unshare":          {values: "GRSw"},
+	"uv":               {values: "p", longValues: []string{"directory", "python", "with"}, subcommands: []string{"run"}},
+	"watch":            {values: "n", longValues: []string{"interval"}, joinsArgs: true},
+	"xargs":            {values: "EILPadns", longValues: []string{"arg-file", "delimiter", "max-args", "max-chars", "max-procs"}},
 }
 
 // unwrap returns the launched command's words, or the shell text it is given.
@@ -1533,8 +1551,11 @@ func looksLikeDDWrite(command shellCommand) bool {
 }
 
 func looksLikePactlUnload(command shellCommand) bool {
+	if command.name() != "pactl" {
+		return false
+	}
 	operands := parseOptions(command.args(), "s", "server", "n", "client-name").operands()
-	return command.name() == "pactl" && len(operands) > 0 && operands[0] == "unload-module"
+	return len(operands) > 0 && operands[0] == "unload-module"
 }
 
 func looksLikeGHDelete(command shellCommand) bool {
@@ -1559,22 +1580,16 @@ func looksLikeSecretWrite(command shellCommand) bool {
 			return true
 		}
 	}
-	for _, arg := range command.args() {
-		target := arg
-		switch command.name() {
-		case "tee":
-		case "dd":
-			value, ok := strings.CutPrefix(arg, "of=")
-			if !ok {
-				continue
-			}
-			target = value
-		default:
-			return false
-		}
-		if secretWritePathPattern.MatchString(target) {
-			return true
-		}
+	prefix := ""
+	switch command.name() {
+	case "tee":
+	case "dd":
+		prefix = "of="
+	default:
+		return false
 	}
-	return false
+	return slices.ContainsFunc(command.args(), func(arg string) bool {
+		target, ok := strings.CutPrefix(arg, prefix)
+		return ok && secretWritePathPattern.MatchString(target)
+	})
 }
