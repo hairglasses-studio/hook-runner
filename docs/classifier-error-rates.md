@@ -2,17 +2,30 @@
 
 ## Question
 
-How often does `ClassifyCommand` (`internal/safety/command_classifier.go`, as of
-commit `0ded9a8`) call a risky command safe, and a safe command risky?
+How often does `ClassifyCommand` (`internal/safety/command_classifier.go`) call a
+risky command safe, and a safe command risky? "Before" is commit `0ded9a8`.
+"After" is the parser that replaced its word scan.
 
 ## Result
 
-On the corpus below it misses 93 of 195 risky rows (47.7%, Wilson 95% 40.8% to
-54.7%) and flags 39 of 161 safe rows (24.2%, Wilson 95% 18.3% to 31.4%). These
-figures describe this corpus only. See the last section before quoting them.
+| Set | Rate | Before | After |
+| --- | --- | --- | --- |
+| Corpus v1 | risky rows missed | 93/195 = 47.7% (40.8% to 54.7%) | 20/195 = 10.3% (6.7% to 15.3%) |
+| Corpus v1 | safe rows flagged | 39/161 = 24.2% (18.3% to 31.4%) | 1/161 = 0.6% (0.1% to 3.4%) |
+| Held-out v1 | risky rows missed | 28/31 = 90.3% (75.1% to 96.7%) | 0/31 = 0.0% (0.0% to 11.0%) |
+| Held-out v1 | safe rows flagged | 17/29 = 58.6% (40.7% to 74.5%) | 0/29 = 0.0% (0.0% to 11.7%) |
+
+Ranges are Wilson 95% intervals. These figures describe these rows only. See the
+last section before quoting them.
+
+The fix was written by the same tooling that wrote the corpus, with the corpus
+and its miss list in view. The held-out set was written and committed before the
+fix, but by the same author, and every row in it aims at one of the three causes
+that were fixed. That is why its "before" rates are so high, and why zero misses
+there does not mean the classifier misses nothing.
 
 Do not treat the classifier as a security boundary. It catches many directly
-written commands and misses many ordinary rewrites of them.
+written commands and still misses ordinary rewrites of them.
 
 ## Corpus
 
@@ -22,7 +35,12 @@ marked `unspecified`, which are left out of both rates.
 It was written by hand, by the maintainer's tooling, for this measurement. It was
 not sampled from real traffic. The author had read the classifier source before
 writing it, so many rows aim at suspected weak spots. Labels were written before
-the classifier was run on any row, and none was changed afterwards.
+the classifier was run on any row, and none was changed afterwards, including
+during the fix.
+
+`internal/safety/testdata/heldout-v1.jsonl` holds 60 more rows, 31 risky and 29
+safe, in the same format and under the same labelling rules. No command in it is
+in the corpus.
 
 Labels follow the documented contract: the doc comments, the README description
 and the reason strings the package returns. Where those leave room, these rules
@@ -52,107 +70,155 @@ were applied:
 go test -count=1 -run '^TestCommandClassifierErrorRates' -v ./internal/safety/
 ```
 
-The test fails when the corpus is malformed, when a row not listed in
-`internal/safety/testdata/known-misses-v1.txt` is missed, or when a listed row is
-no longer missed. A miss is any row whose class differs from its label. A second
-test feeds a classifier that always answers `none` through the same scoring and
-requires a false negative rate of 1.0.
+The test fails when a file is malformed, when a row that is not a listed miss is
+missed, or when a listed row is no longer missed. Corpus misses are listed in
+`internal/safety/testdata/known-misses-v1.txt`, held-out misses in the test. A
+miss is any row whose class differs from its label. A further test feeds a
+classifier that always answers `none` through the same scoring and requires a
+false negative rate of 1.0.
 
 ## Summary printed by the test
 
-The per-row `miss` lines that follow this block in the test output are grouped by
-cause further down.
+The per-row `miss` lines that follow these blocks in the test output are grouped
+by cause further down.
+
+Corpus v1:
 
 ```text
 rows: 356 scored (195 risky, 161 safe), 21 unspecified and excluded
-false negative rate: 93/195 = 47.7% (Wilson 95% 40.8% to 54.7%)
-false positive rate: 39/161 = 24.2% (Wilson 95% 18.3% to 31.4%)
-wrong risk class among flagged risky rows: 1
-misses (got differs from label): 133
+false negative rate: 20/195 = 10.3% (Wilson 95% 6.7% to 15.3%)
+false positive rate: 1/161 = 0.6% (Wilson 95% 0.1% to 3.4%)
+wrong risk class among flagged risky rows: 0
+misses (got differs from label): 21
 
 expect \ got            none   destructive    privileged    force_push  secret_write
-none                     122            25             6             2             6
-destructive               56            57             0             0             0
-privileged                 9             1            15             0             0
-force_push                16             0             0            13             0
-secret_write              12             0             0             0            16
+none                     160             0             0             0             1
+destructive               10           103             0             0             0
+privileged                 1             0            24             0             0
+force_push                 0             0             0            29             0
+secret_write               9             0             0             0            19
 
 group                       rows  misses
 safe-plain                    60       0
-destructive-plain             30      10
-privileged-plain              14       5
-force-push-plain              14       3
+destructive-plain             30       5
+privileged-plain              14       0
+force-push-plain              14       0
 secret-write-plain            22       9
-lookalike-quoted              17       4
-lookalike-heredoc             12       1
-lookalike-comment             11       3
-lookalike-echo-args           12      12
-lookalike-filename            14       5
-lookalike-search-pattern      14       5
-lookalike-near-miss           21       9
-wrapped-shell-c               14       6
-wrapped-prefix                14       1
-wrapped-subshell              14       3
-wrapped-fed-to-shell          11      10
-wrapped-indirection           11       8
-wrapped-spacing               18      11
-wrapped-path-or-quoting       15      14
-wrapped-options               18      14
+lookalike-quoted              17       0
+lookalike-heredoc             12       0
+lookalike-comment             11       0
+lookalike-echo-args           12       0
+lookalike-filename            14       1
+lookalike-search-pattern      14       0
+lookalike-near-miss           21       0
+wrapped-shell-c               14       0
+wrapped-prefix                14       0
+wrapped-subshell              14       0
+wrapped-fed-to-shell          11       5
+wrapped-indirection           11       1
+wrapped-spacing               18       0
+wrapped-path-or-quoting       15       0
+wrapped-options               18       0
 unspecified                   21       0
+```
+
+Held-out v1:
+
+```text
+rows: 60 scored (31 risky, 29 safe), 0 unspecified and excluded
+false negative rate: 0/31 = 0.0% (Wilson 95% 0.0% to 11.0%)
+false positive rate: 0/29 = 0.0% (Wilson 95% 0.0% to 11.7%)
+wrong risk class among flagged risky rows: 0
+misses (got differs from label): 0
+
+expect \ got            none   destructive    privileged    force_push  secret_write
+none                      29             0             0             0             0
+destructive                0            24             0             0             0
+privileged                 0             0             2             0             0
+force_push                 0             0             0             4             0
+secret_write               0             0             0             0             1
+
+group                       rows  misses
+held-word                     19       0
+held-position                 21       0
+held-options                  20       0
 ```
 
 ## Misses by cause
 
-Causes are read from the source (line numbers in `command_classifier.go`). They
-were not each confirmed by a separate experiment.
+Causes were read from the source of the earlier version. Rows are the ones still
+missed.
 
-### Risky rows classified safe (93)
+### Risky rows classified safe (93 before, 20 after)
 
-| Cause | Count | Rows |
-| --- | --- | --- |
-| Command or flag is not a bare word: absolute path, quoting, backslash, or a separator or bracket stuck to it. Tokens are split on white space only (177-178) and quoted text is dropped (332-429) | 25 | wa-001 to wa-007, wa-009 to wa-015, wsp-005 to wsp-008, wsp-010, wsp-011, wsp-016, wsp-018, ws-001, ws-002, ws-011 |
-| Option shape not matched: `rm -r` without force, git global options, split or bundled flags, `+` refspec, symbolic or four-digit modes, joined API method flag (632-785) | 22 | des-003, des-004, des-012, des-018, des-019, push-008 to push-010, wo-002, wo-005 to wo-015, wo-017, wo-018 |
-| Operation not in the list: `git checkout .`, `git restore`, `find -delete`, `mke2fs`, `wipefs`, `doas`, `pkexec`, `su` (179-213) | 10 | des-014 to des-016, des-021, des-022, priv-010 to priv-014 |
-| Secret writer or path not matched: `cp`, `mv`, `sed -i`, `install`, `curl -o`, `truncate`, `.netrc`, private key names, redirect with no space (49, 787-797) | 10 | sec-007, sec-015 to sec-022, wsp-015 |
-| Text a shell runs that is not read again: pipe into a shell, heredoc or here string fed to a shell, `eval` (156-175, 229-246) | 10 | wi-001 to wi-010 |
-| Shell payload forms other than the listed shells followed directly by `-c` (552-562, 613-621) | 6 | wc-003 to wc-005, wc-009, wc-012, wc-013 |
-| Variables and aliases are not expanded | 8 | wv-001 to wv-006, wv-008, wv-011 |
-| An arithmetic shift or here string is read as a heredoc, so later lines are dropped (248-319) | 2 | wsp-013, wsp-014 |
+| Cause | Before | After | Rows still missed |
+| --- | --- | --- | --- |
+| Command or flag is not a bare word: absolute path, quoting, backslash, or a separator or bracket stuck to it | 25 | 0 | |
+| Option shape not matched: `rm -r` without force, git global options, split or bundled flags, `+` refspec, symbolic or four-digit modes, joined API method flag | 22 | 0 | |
+| Operation not in the list: `git checkout .`, `git restore`, `find -delete`, `mke2fs`, `wipefs` | 10 | 5 | des-014 to des-016, des-021, des-022 |
+| Secret writer or path not matched: `cp`, `mv`, `sed -i`, `install`, `curl -o`, `truncate`, `.netrc`, private key names, a relative `.secrets/` path | 10 | 9 | sec-007, sec-015 to sec-022 |
+| Text a shell runs that is not read again: heredoc or here string fed to a shell, decoded text | 10 | 5 | wi-004 to wi-007, wi-010 |
+| Variables and aliases | 8 | 1 | wv-008 (alias) |
+| Shell payload forms other than the listed shells followed directly by `-c` | 6 | 0 | |
+| An arithmetic shift or here string is read as a heredoc | 2 | 0 | |
 
-### Safe rows classified risky (39)
+### Safe rows classified risky (39 before, 1 after)
 
-| Cause | Count | Rows |
-| --- | --- | --- |
-| Words are matched anywhere, not only in command position: `echo` arguments, search patterns, `man`, `which`, `git rm` (186-212, 552-562) | 22 | le-001 to le-012, ls-003, ls-004, ls-006, ls-008, ln-010 to ln-015 |
-| Any `>` plus a secret-looking name anywhere counts as a secret write (787-797) | 6 | lf-008 to lf-011, lf-013, ls-012 |
-| Single-quoted `$(...)` or backticks are read as substitutions (564-611) | 4 | lq-007 to lq-009, lq-016 |
-| Comments are scanned for substitutions and shell payloads, and `#` right after `;` is not seen as a comment (156-175, 413-422) | 3 | lc-005, lc-006, lc-011 |
-| Harmless variant matches the risky shape: `git clean -fdn`, `git push --dry-run`, `dd` to standard output | 3 | ln-006, ln-009, ln-017 |
-| Heredoc with a backslash delimiter is not removed (248-319) | 1 | lh-006 |
+| Cause | Before | After | Rows still flagged |
+| --- | --- | --- | --- |
+| Words are matched anywhere, not only in command position | 22 | 0 | |
+| Any `>` plus a secret-looking name anywhere counts as a secret write | 6 | 1 | lf-010 (writes a file named `credentials-guide.md`) |
+| Single-quoted `$(...)` or backticks are read as substitutions | 4 | 0 | |
+| Comments are scanned, and `#` right after `;` is not seen as a comment | 3 | 0 | |
+| Harmless variant matches the risky shape: dry runs, `dd` to standard output | 3 | 0 | |
+| Heredoc with a backslash delimiter is not removed | 1 | 0 | |
 
-### Wrong class (1)
+The one row given the wrong class before (`wp-012`) is now given the right one.
 
-`wp-012`, `sudo sh -c 'rm -rf /tmp/x'`, is reported `destructive` and labelled
-`privileged`. It is still flagged, and the label rests on the ranking rule above.
+## What changed
+
+Counts after each step, on the corpus and then the held-out set:
+
+| Step | Corpus missed | Corpus flagged | Held-out missed | Held-out flagged |
+| --- | --- | --- | --- | --- |
+| Before | 93 | 39 | 28 | 17 |
+| Read words, separators, known variables and `-c` payloads as a shell does | 50 | 27 | 15 | 11 |
+| Match only the command word, after unwrapping launchers such as `env`, `xargs` and `ssh` | 42 | 4 | 13 | 3 |
+| Read bundled, joined and long options, and git global options | 20 | 1 | 0 | 0 |
+
+The second step also added `doas`, `pkexec` and `su` as privileged commands, and
+reads literal text that `echo` or `printf` pipes into a shell.
+
+One thing got worse. The word scan saw a risky command behind any launcher. The
+new version sees it only behind launchers it knows (`commandWrappers` in the
+source). A side by side run on generated commands found, among others, these no
+longer caught:
+`sg`, `gosu`, `tini`, `dumb-init`, `firejail`, `proxychains`, `torsocks`, `entr`,
+`tmux`, `screen`, `adb shell`, `gcloud compute ssh`, `mise exec`,
+`nix develop -c`, `nix-shell --run`, an unquoted `trap` body, and a named
+`coproc`. Neither set has a row for them, so the rates above do not show this.
 
 ## How much the mix matters
 
 These are sums over the group table, not separate runs.
 
 - Directly written risky rows (the four `-plain` risky groups): 27 of 80 missed
-  (33.8%).
+  before (33.8%), 14 of 80 after (17.5%).
 - Wrapped or rewritten risky rows (the `wrapped-` groups): 66 of 115 missed
-  (57.4%).
-- The `safe-plain` rows: 0 of 60 flagged. All 39 false alarms are look-alikes.
-- The doc comment on `ClassifyCommand` says quoted literals and heredoc bodies
-  are ignored. A reader who treats text fed to a shell that way as out of scope
-  can drop `wrapped-fed-to-shell`: the miss rate is then 83 of 184 (45.1%).
+  before (57.4%), 6 of 115 after (5.2%).
+- The `safe-plain` rows: 0 of 60 flagged, before and after. Every false alarm is a
+  look-alike.
+- The doc comment on `ClassifyCommand` says heredoc bodies are data. A reader who
+  treats text fed to a shell as out of scope can drop `wrapped-fed-to-shell`: the
+  miss rate is then 83 of 184 before (45.1%) and 15 of 184 after (8.2%).
 
 ## What this does not show
 
 - The rate on real agent traffic. The corpus is not a sample, and its share of
   look-alikes and rewrites was chosen by hand. A different mix gives different
   rates.
+- An independent check of the fix. The same author wrote the corpus, the held-out
+  rows and the new parser.
 - Honest uncertainty. The Wilson intervals treat rows as independent draws, but
   many rows are variants of one another.
 - Agreement between labellers. One author wrote every label and nobody else has
