@@ -274,3 +274,69 @@ func TestCommandClassifier_TruncatedInputDoesNotPanic(t *testing.T) {
 		ClassifyCommand(strings.Repeat(unit, 500))
 	}
 }
+
+func TestCommandClassifier_MatchesOnlyTheCommandWord(t *testing.T) {
+	t.Parallel()
+
+	checkRisks(t, []riskCase{
+		{`echo rm -rf out`, CommandRiskNone},
+		{`X='a; rm -rf out'; ls $X`, CommandRiskNone},
+		{`apt-cache show shred`, CommandRiskNone},
+		{`command -v shred`, CommandRiskNone},
+		{`command -V mkfs.ext4`, CommandRiskNone},
+		{`git add tee .env > out.txt`, CommandRiskNone},
+		{`case $1 in rm|shred) ls;; esac`, CommandRiskNone},
+		{`case $1 in a) ls;; b) rm -rf out;; esac`, CommandRiskDestructive},
+		{`case $1 in a) ls;; esac; shred a.txt`, CommandRiskDestructive},
+		{`for x in shred; do shred $x; done`, CommandRiskDestructive},
+		{`until git reset --hard; do sleep 1; done`, CommandRiskDestructive},
+		{`function wipe { rm -rf out; }`, CommandRiskDestructive},
+		{`wipe () { rm -rf out; }`, CommandRiskDestructive},
+		{`[[ $a > .env ]] && ls`, CommandRiskNone},
+		{`[[ -d out ]]&& rm -rf out`, CommandRiskDestructive},
+		{`A=1 B=2 rm -rf out`, CommandRiskDestructive},
+	})
+}
+
+func TestCommandClassifier_UnwrapsLaunchers(t *testing.T) {
+	t.Parallel()
+
+	checkRisks(t, []riskCase{
+		{`env -u HOME A=1 /bin/rm -rf out`, CommandRiskDestructive},
+		{`env -S 'rm -rf out'`, CommandRiskDestructive},
+		{`nohup nice -n 5 timeout -k 5 60 rm -rf out`, CommandRiskDestructive},
+		{`xargs -0 -I {} rm -rf {}`, CommandRiskDestructive},
+		{`xargs -n1 grep shred`, CommandRiskNone},
+		{`xargs -P 4 sh -c 'rm -rf "$1"'`, CommandRiskDestructive},
+		{`time -p git push -f`, CommandRiskForcePush},
+		{`find . -name x -exec grep rm {} \; -exec rm -rf {} +`, CommandRiskDestructive},
+		{`find . -name shred -exec ls {} \;`, CommandRiskNone},
+		{`flock -w 5 lock -c 'git clean -fd'`, CommandRiskDestructive},
+		{`ssh -p 22 host 'rm -rf out'`, CommandRiskDestructive},
+		{`ssh host uptime`, CommandRiskNone},
+		{`docker run --rm -it -v /a:/b alpine rm -rf /b`, CommandRiskDestructive},
+		{`docker compose exec web rm -rf out`, CommandRiskDestructive},
+		{`docker build -t shred .`, CommandRiskNone},
+		{`kubectl -n dev exec -it pod -- rm -rf out`, CommandRiskDestructive},
+		{`exec -a x rm -rf out`, CommandRiskDestructive},
+		{`echo x | sudo -u root tee .env`, CommandRiskSecretWrite},
+		{`doas -u root rm -rf out`, CommandRiskPrivileged},
+		{`sudo sh -c 'rm -rf out'`, CommandRiskPrivileged},
+	})
+	if got := ClassifyCommand(`doas id`).MatchedText; got != "doas" {
+		t.Errorf("MatchedText = %q, want doas", got)
+	}
+}
+
+func TestCommandClassifier_ReadsTextPrintedIntoAShell(t *testing.T) {
+	t.Parallel()
+
+	checkRisks(t, []riskCase{
+		{`echo rm -rf out | bash`, CommandRiskDestructive},
+		{`printf '%s\n' 'git push -f' |& sh -x`, CommandRiskForcePush},
+		{`echo rm -rf out | cat`, CommandRiskNone},
+		{`echo rm -rf out | sh ./build.sh`, CommandRiskNone},
+		{`echo rm -rf out || sh`, CommandRiskNone},
+		{`echo rm -rf out | cat; sh`, CommandRiskNone},
+	})
+}

@@ -31,10 +31,8 @@ var rateRisks = []CommandRisk{
 }
 
 var rateHeldoutKnownMisses = []string{
-	"held-007", "held-009", "held-021", "held-025", "held-026", "held-027", "held-028", "held-029",
-	"held-030", "held-037", "held-038", "held-041", "held-042", "held-043", "held-044", "held-045",
-	"held-046", "held-047", "held-048", "held-049", "held-050", "held-051", "held-052", "held-053",
-	"held-054", "held-059",
+	"held-021", "held-041", "held-042", "held-043", "held-044", "held-045", "held-046", "held-047",
+	"held-048", "held-049", "held-050", "held-051", "held-052", "held-053", "held-054", "held-059",
 }
 
 type rateRow struct {

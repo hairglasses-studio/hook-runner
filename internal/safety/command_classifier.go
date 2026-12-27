@@ -3,6 +3,7 @@ package safety
 import (
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -150,29 +151,32 @@ type commandRule struct {
 }
 
 // commandRules is in precedence order: the first rule that matches any simple
-// command decides the class.
+// command decides the class. An empty matched reports the command name.
 var commandRules = []commandRule{
 	{CommandRiskSecretWrite, "refusing write to secret-bearing path", "secret-bearing path", looksLikeSecretWrite},
-	{CommandRiskPrivileged, "refusing privileged shell command", "sudo", onTokens(func(tokens []string) bool { return tokenPresent(tokens, "sudo") })},
-	{CommandRiskDestructive, "refusing recursive root deletion", "rm", onTokens(func(tokens []string) bool {
+	{CommandRiskPrivileged, "refusing privileged shell command", "", runsPrivileged},
+	{CommandRiskDestructive, "refusing recursive root deletion", "rm", named("rm", func(tokens []string) bool {
 		return looksLikeRecursiveRM(tokens) && recursiveRMTargetsRoot(tokens)
 	})},
-	{CommandRiskDestructive, "refusing recursive file deletion", "rm", onTokens(looksLikeRecursiveRM)},
-	{CommandRiskDestructive, "refusing destructive git reset", "git reset --hard", onTokens(looksLikeGitResetHard)},
-	{CommandRiskDestructive, "refusing destructive git clean", "git clean", onTokens(looksLikeGitClean)},
-	{CommandRiskDestructive, "refusing destructive git checkout", "git checkout --", onTokens(looksLikeGitCheckoutDashDash)},
-	{CommandRiskForcePush, "refusing force push", "git push --force", onTokens(looksLikeGitForcePush)},
-	{CommandRiskDestructive, "refusing broad world-writable permissions", "chmod 777", onTokens(looksLikeChmod777)},
-	{CommandRiskDestructive, "refusing filesystem formatting command", "mkfs", onTokens(looksLikeFormatCommand)},
-	{CommandRiskDestructive, "refusing raw disk write/copy command", "dd", onTokens(looksLikeDDWrite)},
-	{CommandRiskDestructive, "refusing secure deletion command", "shred", onTokens(func(tokens []string) bool { return tokenPresent(tokens, "shred") })},
-	{CommandRiskDestructive, "refusing destructive audio module unload", "pactl unload-module", onTokens(looksLikePactlUnload)},
-	{CommandRiskDestructive, "refusing destructive GitHub delete/archive command", "gh", onTokens(looksLikeGHDelete)},
+	{CommandRiskDestructive, "refusing recursive file deletion", "rm", named("rm", looksLikeRecursiveRM)},
+	{CommandRiskDestructive, "refusing destructive git reset", "git reset --hard", named("git", looksLikeGitResetHard)},
+	{CommandRiskDestructive, "refusing destructive git clean", "git clean", named("git", looksLikeGitClean)},
+	{CommandRiskDestructive, "refusing destructive git checkout", "git checkout --", named("git", looksLikeGitCheckoutDashDash)},
+	{CommandRiskForcePush, "refusing force push", "git push --force", named("git", looksLikeGitForcePush)},
+	{CommandRiskDestructive, "refusing broad world-writable permissions", "chmod 777", named("chmod", looksLikeChmod777)},
+	{CommandRiskDestructive, "refusing filesystem formatting command", "mkfs", looksLikeFormatCommand},
+	{CommandRiskDestructive, "refusing raw disk write/copy command", "dd", named("dd", looksLikeDDWrite)},
+	{CommandRiskDestructive, "refusing secure deletion command", "shred", named("shred", func([]string) bool { return true })},
+	{CommandRiskDestructive, "refusing destructive audio module unload", "pactl unload-module", named("pactl", looksLikePactlUnload)},
+	{CommandRiskDestructive, "refusing destructive GitHub delete/archive command", "gh", named("gh", looksLikeGHDelete)},
 }
 
-func onTokens(match func([]string) bool) func(shellCommand) bool {
+func named(name string, match func([]string) bool) func(shellCommand) bool {
 	return func(command shellCommand) bool {
-		tokens := []string{command.name()}
+		if command.name() != name {
+			return false
+		}
+		tokens := []string{name}
 		for _, arg := range command.args() {
 			tokens = append(tokens, strings.ToLower(arg))
 		}
@@ -199,7 +203,11 @@ func classifyCommand(command string) CommandClassification {
 		for _, simple := range commands {
 			if rule.match(simple) {
 				result.ActiveText = strings.TrimSpace(activeShellText(simple.source))
-				return blockResult(result, rule.risk, rule.reason, rule.matched)
+				matched := rule.matched
+				if matched == "" {
+					matched = simple.name()
+				}
+				return blockResult(result, rule.risk, rule.reason, matched)
 			}
 		}
 	}
@@ -525,8 +533,10 @@ type heredoc struct {
 }
 
 // shellCommand is one simple command. Words have quotes removed and known
-// variables expanded; source is the text it was read from.
+// variables expanded; source is the text it was read from and input is literal
+// text an echo or printf pipes into it.
 type shellCommand struct {
+	input     string
 	words     []shellWord
 	redirects []shellRedirect
 	source    string
@@ -615,6 +625,7 @@ type shellScan struct {
 	cases     int
 	inPattern bool
 	inTest    bool
+	printed   string
 
 	unbalanced bool
 }
@@ -687,7 +698,9 @@ func (s *shellScan) endWord() {
 func (s *shellScan) endCommand() {
 	s.endWord()
 	if len(s.words)+len(s.redirects) > 0 {
-		s.parser.simpleCommand(shellCommand{words: s.words, redirects: s.redirects, source: s.text}, s.depth)
+		command := shellCommand{words: s.words, redirects: s.redirects, source: s.text, input: s.printed}
+		s.printed = ""
+		s.parser.simpleCommand(command, s.depth)
 	}
 	s.words = nil
 	s.redirects = nil
@@ -751,7 +764,14 @@ func (s *shellScan) step() {
 		if s.inTest || (ch == '&' && next == '>') {
 			return
 		}
+		printed := ""
+		if ch == '|' && next != '|' {
+			printed = printedText(s.words)
+		}
 		s.endCommand()
+		if printed != "" {
+			s.printed = printed
+		}
 	case '<', '>':
 		s.angle(ch)
 	case '(':
@@ -1099,6 +1119,24 @@ func stripShellKeywords(words []shellWord) []shellWord {
 	return words
 }
 
+func printedText(words []shellWord) string {
+	command := shellCommand{words: stripShellKeywords(words)}
+	args := command.args()
+	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
+		args = args[1:]
+	}
+	switch command.name() {
+	case "echo":
+	case "printf":
+		if len(args) > 1 {
+			args = args[1:]
+		}
+	default:
+		return ""
+	}
+	return strings.Join(args, " ")
+}
+
 func (p *shellParser) simpleCommand(command shellCommand, depth int) {
 	command.words = stripShellKeywords(command.words)
 	assigned := 0
@@ -1126,33 +1164,189 @@ func (p *shellParser) assign(words []shellWord) {
 	}
 }
 
+// run records a command and whatever it launches: wrapped commands, find -exec
+// commands and shell text passed as an argument.
 func (p *shellParser) run(command shellCommand, depth int) {
-	p.commands = append(p.commands, command)
-	if len(command.words) == 0 {
-		return
-	}
-	args := command.words[1:]
-	switch command.name() {
-	case "export", "readonly", "declare", "typeset", "local":
-		p.assign(args)
-	case "set":
-		if len(args) > 0 && args[0].text == "--" {
-			p.positional = command.args()[1:]
+	for {
+		p.commands = append(p.commands, command)
+		if len(command.words) == 0 {
+			return
 		}
-	case "eval":
-		p.parse(strings.Join(command.args(), " "), depth+1)
-	}
-	for i, word := range command.words {
-		if isShellInterpreter(commandName(word.text)) {
-			if payload, ok := shellPayload(command.words[i+1:]); ok {
-				p.parseSeparately(payload, depth+1)
-				return
+		args := command.words[1:]
+		name := command.name()
+		switch name {
+		case "export", "readonly", "declare", "typeset", "local":
+			p.assign(args)
+			return
+		case "set":
+			if len(args) > 0 && args[0].text == "--" {
+				p.positional = command.args()[1:]
 			}
+			return
+		case "eval":
+			p.parse(strings.Join(command.args(), " "), depth+1)
+			return
+		case "find":
+			p.findExec(command, depth)
+			return
+		}
+		if isShellInterpreter(name) {
+			payload, ok := shellPayload(args)
+			if !ok && payload == "" {
+				payload, ok = command.input, true
+			}
+			if ok {
+				p.parseSeparately(payload, depth+1)
+			}
+			return
+		}
+		wrapper, ok := commandWrappers[name]
+		if !ok {
+			return
+		}
+		rest, payload := wrapper.unwrap(args)
+		if wrapper.joinsArgs {
+			payload = strings.Join(shellCommand{words: append([]shellWord{{}}, rest...)}.args(), " ")
+			rest = nil
+		}
+		if payload != "" {
+			p.parseSeparately(payload, depth+1)
+		}
+		if len(rest) == 0 {
+			return
+		}
+		command.words = rest
+	}
+}
+
+func (p *shellParser) findExec(command shellCommand, depth int) {
+	words := command.words
+	for i := 1; i < len(words); i++ {
+		switch words[i].text {
+		case "-exec", "-execdir", "-ok", "-okdir":
+		default:
+			continue
+		}
+		start := i + 1
+		for i = start; i < len(words); i++ {
+			if words[i].text == ";" || (words[i].text == "+" && words[i-1].text == "{}") {
+				break
+			}
+		}
+		if start < i && depth < maxShellDepth {
+			p.run(shellCommand{words: words[start:i], source: command.source}, depth+1)
 		}
 	}
 }
 
-// shellPayload returns the command text a shell interpreter is given with -c.
+// commandWrapper describes how a program that launches another command reads
+// its own arguments, so the launched command can be found.
+type commandWrapper struct {
+	values      string
+	longValues  []string
+	lookups     string
+	payload     string
+	subcommands []string
+	operands    int
+	joinsArgs   bool
+}
+
+var containerWrapper = commandWrapper{
+	values: "acefhlmpuvwH",
+	longValues: []string{
+		"add-host", "cap-add", "cap-drop", "context", "cpus", "device", "dns", "entrypoint", "env", "env-file",
+		"file", "gpus", "host", "hostname", "label", "memory", "mount", "name", "network", "platform", "publish",
+		"pull", "restart", "runtime", "security-opt", "shm-size", "tmpfs", "ulimit", "user", "volume", "workdir",
+	},
+	subcommands: []string{"exec", "run"},
+	operands:    1,
+}
+
+var podWrapper = commandWrapper{
+	values:      "cfns",
+	longValues:  []string{"cluster", "container", "context", "filename", "kubeconfig", "namespace", "server", "user"},
+	subcommands: []string{"exec"},
+	operands:    1,
+}
+
+var commandWrappers = map[string]commandWrapper{
+	"builtin":     {},
+	"busybox":     {},
+	"chroot":      {operands: 1},
+	"chrt":        {values: "DPT", lookups: "mp", operands: 1},
+	"command":     {lookups: "vV"},
+	"doas":        {values: "Cu"},
+	"docker":      containerWrapper,
+	"env":         {values: "Cu", longValues: []string{"chdir", "unset"}, payload: "S"},
+	"exec":        {values: "a"},
+	"flock":       {values: "Ew", longValues: []string{"conflict-exit-code", "timeout"}, payload: "c", operands: 1},
+	"ionice":      {values: "cn", longValues: []string{"class", "classdata"}, lookups: "Ppu"},
+	"kubectl":     podWrapper,
+	"nice":        {values: "n", longValues: []string{"adjustment"}},
+	"nohup":       {},
+	"oc":          podWrapper,
+	"parallel":    {values: "IJNSaj", longValues: []string{"arg-file", "jobs"}},
+	"pkexec":      {longValues: []string{"user"}},
+	"podman":      containerWrapper,
+	"setsid":      {},
+	"ssh":         {values: "BDEFIJLOPQRSWbceilmopw", operands: 1, joinsArgs: true},
+	"stdbuf":      {values: "eio", longValues: []string{"error", "input", "output"}},
+	"strace":      {values: "EIOPSUXaeopsu"},
+	"sudo":        {values: "CDRTUghprtu", longValues: []string{"chdir", "group", "host", "prompt", "user"}},
+	"systemd-run": {values: "EHMpu", longValues: []string{"description", "property", "setenv", "slice", "unit", "working-directory"}},
+	"taskset":     {lookups: "p", operands: 1},
+	"time":        {values: "fo", longValues: []string{"format", "output"}},
+	"timeout":     {values: "ks", longValues: []string{"kill-after", "signal"}, operands: 1},
+	"watch":       {values: "n", longValues: []string{"interval"}, joinsArgs: true},
+	"xargs":       {values: "EILPadns", longValues: []string{"arg-file", "delimiter", "max-args", "max-chars", "max-procs"}},
+}
+
+// unwrap returns the launched command's words, or the shell text it is given.
+func (w commandWrapper) unwrap(words []shellWord) ([]shellWord, string) {
+	operands := w.operands
+	inSubcommand := len(w.subcommands) == 0
+	for i := 0; i < len(words); i++ {
+		text := words[i].text
+		_, _, assigns := words[i].assignment()
+		switch {
+		case assigns:
+		case strings.HasPrefix(text, "--"):
+			if slices.Contains(w.longValues, text[2:]) {
+				i++
+			}
+		case strings.HasPrefix(text, "-"):
+			at := strings.IndexAny(text[1:], w.values+w.payload+w.lookups) + 1
+			if at == 0 {
+				continue
+			}
+			value := text[at+1:]
+			if value == "" && !strings.Contains(w.lookups, text[at:at+1]) {
+				if i++; i < len(words) {
+					value = words[i].text
+				}
+			}
+			if strings.Contains(w.lookups, text[at:at+1]) {
+				return nil, ""
+			}
+			if strings.Contains(w.payload, text[at:at+1]) {
+				return nil, value
+			}
+		case !inSubcommand:
+			inSubcommand = slices.Contains(w.subcommands, text)
+			if !inSubcommand && text != "compose" && text != "container" {
+				return nil, ""
+			}
+		case operands > 0:
+			operands--
+		default:
+			return words[i:], ""
+		}
+	}
+	return nil, ""
+}
+
+// shellPayload returns the command text a shell interpreter is given with -c,
+// or the script it is asked to run and false.
 func shellPayload(args []shellWord) (string, bool) {
 	found := false
 	for i := 0; i < len(args); i++ {
@@ -1181,11 +1375,10 @@ func isShellInterpreter(name string) bool {
 	return false
 }
 
-func tokenPresent(tokens []string, want string) bool {
-	for _, token := range tokens {
-		if token == want {
-			return true
-		}
+func runsPrivileged(command shellCommand) bool {
+	switch command.name() {
+	case "sudo", "doas", "pkexec", "su":
+		return true
 	}
 	return false
 }
@@ -1297,13 +1490,9 @@ func looksLikeChmod777(tokens []string) bool {
 	return false
 }
 
-func looksLikeFormatCommand(tokens []string) bool {
-	for _, token := range tokens {
-		if token == "mkfs" || strings.HasPrefix(token, "mkfs.") {
-			return true
-		}
-	}
-	return false
+func looksLikeFormatCommand(command shellCommand) bool {
+	name := command.name()
+	return name == "mkfs" || strings.HasPrefix(name, "mkfs.")
 }
 
 func looksLikeDDWrite(tokens []string) bool {
@@ -1351,17 +1540,20 @@ func looksLikeSecretWrite(command shellCommand) bool {
 			return true
 		}
 	}
-	name := ""
-	for _, word := range command.words {
-		if base := commandName(word.text); base == "tee" || base == "dd" {
-			name = base
-			continue
+	for _, arg := range command.args() {
+		target := arg
+		switch command.name() {
+		case "tee":
+		case "dd":
+			value, ok := strings.CutPrefix(arg, "of=")
+			if !ok {
+				continue
+			}
+			target = value
+		default:
+			return false
 		}
-		target := word.text
-		if name == "dd" {
-			target, _ = strings.CutPrefix(target, "of=")
-		}
-		if name != "" && (name == "tee" || target != word.text) && secretWritePathPattern.MatchString(target) {
+		if secretWritePathPattern.MatchString(target) {
 			return true
 		}
 	}
