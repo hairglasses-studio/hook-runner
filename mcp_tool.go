@@ -2,6 +2,7 @@ package hookrunner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -37,7 +38,13 @@ func (e *Executor) runMCPToolHook(ctx context.Context, h HookDef, event eventbus
 	inv := e.mcpInvoker
 	e.mu.RUnlock()
 
+	blocking := effectiveHookLifecycle(h, event.Type).Blocking
+
 	if inv == nil {
+		if blocking {
+			e.hookFailed(h, blocking, repoPath, event.RepoName, "no MCPToolInvoker set")
+			return
+		}
 		slog.Info("mcp_tool hook skipped: no MCPToolInvoker set",
 			"hook", h.Name, "tool", h.ToolName)
 		return
@@ -61,6 +68,9 @@ func (e *Executor) runMCPToolHook(ctx context.Context, h HookDef, event eventbus
 	if err != nil {
 		slog.Error("mcp_tool hook param resolution failed",
 			"hook", h.Name, "error", err)
+		if blocking {
+			e.hookFailed(h, blocking, repoPath, event.RepoName, "param resolution failed: "+err.Error())
+		}
 		return
 	}
 
@@ -68,9 +78,19 @@ func (e *Executor) runMCPToolHook(ctx context.Context, h HookDef, event eventbus
 	if err != nil {
 		slog.Error("mcp_tool hook invocation failed",
 			"hook", h.Name, "tool", h.ToolName, "error", err)
+		if blocking {
+			cause := "invocation failed: " + err.Error()
+			if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				cause = fmt.Sprintf("timed out after %s", timeout)
+			}
+			e.hookFailed(h, blocking, repoPath, event.RepoName, cause)
+		}
 		return
 	}
 	if result == nil {
+		if blocking {
+			e.hookFailed(h, blocking, repoPath, event.RepoName, "invoker returned no result")
+		}
 		return
 	}
 
@@ -91,6 +111,13 @@ func (e *Executor) runMCPToolHook(ctx context.Context, h HookDef, event eventbus
 	if result.Err != nil {
 		slog.Error("mcp_tool hook returned error",
 			"hook", h.Name, "tool", h.ToolName, "error", result.Err)
+		if blocking {
+			e.hookFailed(h, blocking, repoPath, event.RepoName, "tool returned error: "+result.Err.Error())
+		}
+		return
+	}
+	if blocking && result.ExitCode != 0 {
+		e.hookFailed(h, blocking, repoPath, event.RepoName, fmt.Sprintf("tool exited with status %d", result.ExitCode))
 	}
 }
 

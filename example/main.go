@@ -17,6 +17,7 @@ import (
 	"log"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"time"
 
 	hookrunner "github.com/hairglasses-studio/hook-runner"
@@ -29,6 +30,13 @@ func main() {
 	repoDir, err := os.Getwd()
 	if err != nil {
 		log.Fatalf("getwd: %v", err)
+	}
+	// hooks.yaml names its scripts relative to this directory. Started from
+	// the repository root, switch to ./example so the scripts resolve.
+	if _, err := os.Stat(filepath.Join(repoDir, "hooks.yaml")); err != nil {
+		if _, err := os.Stat(filepath.Join(repoDir, "example", "hooks.yaml")); err == nil {
+			repoDir = filepath.Join(repoDir, "example")
+		}
 	}
 
 	fmt.Println("=== 1. Executor + hooks.yaml ===")
@@ -85,7 +93,7 @@ func runExecutorDemo(repoDir string) {
 	fire("write to ./notes.txt", "./notes.txt")
 	fire("write to ./secret.env", "./secret.env")
 
-	os.Remove("./hookrunner-example.log")
+	os.Remove(filepath.Join(repoDir, "hookrunner-example.log"))
 }
 
 func runClaudeCodeBridgeDemo() {

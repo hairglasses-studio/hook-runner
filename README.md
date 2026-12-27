@@ -21,6 +21,31 @@ returns allow/block. This is the other half — the thing that actually
 awareness, process-group cleanup, and two different invocation strategies
 (shell out, or call an MCP tool in-process).
 
+## How a hook runs
+
+```mermaid
+flowchart TD
+    A[Event published on the bus] --> B[Executor selects hooks by event type and repo path]
+    B --> C{Budget policy}
+    C -- skip --> S[Skipped and logged]
+    C -- block_on_exceeded --> V[HookBlocked event]
+    C -- run --> D{Hook type}
+    D -- command --> E[sh -c command, HOOK_ env, payload on stdin]
+    D -- mcp_tool --> F[MCPToolInvoker call in process]
+    E --> G{Outcome}
+    F --> G
+    G -- exit 2 or decision block --> V
+    G -- exit 0 and approve, ask or no verdict --> OK[Allowed]
+    G -- could not run or bad output --> H{Blocking hook?}
+    H -- yes: sync or lifecycle.blocking --> V
+    H -- no --> L[Logged only, allowed]
+```
+
+The host application reads `HookBlocked` from the bus and stops the action.
+The `Executor` selects hooks by event type and repo path. The `matchers`
+field belongs to the Claude Code settings that `cc_hooks.go` generates; the
+`Executor` does not use it.
+
 ## Quick start
 
 From the directory containing your application’s `go.mod`, add the library:
@@ -56,18 +81,19 @@ bus.Publish(eventbus.Event{
 ```
 
 A hook whose stdout is `{"decision":"block","reason":"..."}` publishes an
-`eventbus.HookBlocked` event and (for `sync: true` hooks) the caller can
-treat the action as denied.
+`eventbus.HookBlocked` event and (for blocking hooks) the caller can
+treat the action as denied. A blocking hook that cannot produce a verdict
+is denied too; see [Blocking hooks fail closed](#blocking-hooks-fail-closed).
 
 See [`example/`](example/) for a runnable, end-to-end demo: it loads
 [`example/hooks.yaml`](example/hooks.yaml), fires a safe write and a
 secret-bearing write through the `Executor`, and shows the configured hook
 blocking the latter — then separately decodes a raw Claude Code
 `PreToolUse` payload and runs it through the built-in policy gates to
-produce a block verdict. Run it with:
+produce a block verdict. Run it from the repository root with:
 
 ```sh
-cd example && go run .
+go run ./example
 ```
 
 ## hooks.yaml
@@ -105,6 +131,41 @@ at a script instead of inlining a pipeline.
 callback that resolves `param_mapping` template expressions
 (`${event.repo_name}`, `${tool_input.command}`, ...) against the event
 payload and invokes the named tool directly.
+
+## Blocking hooks fail closed
+
+A hook is blocking when it has `sync: true` or `lifecycle.blocking: true`.
+If a blocking hook cannot produce a verdict, the `Executor` publishes an
+`eventbus.HookBlocked` event whose `reason` starts with
+`blocking hook "<name>" failed closed:` and names the cause. A missing
+script therefore denies the action instead of letting it through.
+
+| Outcome of a blocking `command` hook | Result |
+| --- | --- |
+| Script path missing (the shell exits 127) | denied, reason `exited with status 127 (command or script not found)` |
+| Script not executable (the shell exits 126) | denied, reason `exited with status 126 (command or script not executable)` |
+| Process cannot start (for example the repo directory is gone) | denied, reason `could not start: ...` |
+| Timeout | denied, reason `timed out after <duration>` |
+| Non-zero exit other than a tool-event exit 2 | denied, reason `exited with status N` plus the first 200 bytes of stderr (or stdout) |
+| Killed by a signal | denied, reason `terminated by signal` |
+| Stdout starts with `{` but is not valid JSON | denied, reason `unparsable verdict output` |
+| Valid JSON whose `decision` is not `approve`, `ask`, `block` or empty | denied, reason `unrecognized verdict decision` |
+| Exit 2 on a tool event, or `{"decision":"block"}` | denied with the hook's own message (unchanged) |
+| Exit 0 with empty output, plain text, or `approve` / `ask` / empty `decision` | allowed |
+
+A blocking `mcp_tool` hook is denied when no invoker is installed, parameter
+resolution fails, the invoker returns an error or times out, returns no
+result, returns a result with `Err` set, or returns a non-zero exit code.
+
+A non-blocking hook keeps the old behaviour: the failure is logged with
+`log/slog` and nothing is published. The `mcp_tool` no-invoker case stays a
+logged no-op for non-blocking hooks.
+
+Limits: exit 126 and 127 are the shell's codes, so a script that itself exits
+127 for another reason gets the same reason text. A blocking hook that prints
+plain text and exits 0 is treated as having no verdict, which is allow. The
+`Executor` publishes the denial; the host application must read `HookBlocked`
+and stop the action. The tests are in `hooks_failclosed_test.go`.
 
 ## Budget gating
 
@@ -201,9 +262,15 @@ one.
 
 ## How it was built
 
-I designed hook-runner and directed AI coding agents to build it, working
-with a 24/7 agent fleet orchestration harness I developed. More about that
-fleet is at [hairglasses.net](https://hairglasses.net).
+The repository owner designed hook-runner and directed AI coding agents to
+write most of the code, using the owner's own agent-fleet harness (more at
+[hairglasses.net](https://hairglasses.net)). The checks that gate a change are
+gofmt, `go vet`, `govulncheck` and `go test -race`, defined in
+[`.github/workflows/go.yml`](.github/workflows/go.yml). One early commit in
+the history carries an AI co-author trailer; later commits do not. The
+hairglasses-oss AI policy asks for disclosure in the pull request description
+rather than in commit trailers, so new changes disclose there. The history was
+not rewritten.
 
 ## Status
 

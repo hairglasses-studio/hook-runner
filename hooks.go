@@ -180,6 +180,7 @@ func (e *Executor) dispatch(event eventbus.Event) {
 
 func (e *Executor) runHook(h HookDef, event eventbus.Event, repoPath string) {
 	decision := evaluateHookBudget(h, event)
+	blocking := effectiveHookLifecycle(h, event.Type).Blocking
 	if !decision.Run {
 		if decision.Block {
 			slog.Warn("hook budget policy blocked execution", "hook", h.Name, "reason", decision.Reason)
@@ -263,7 +264,7 @@ func (e *Executor) runHook(h HookDef, event eventbus.Event, repoPath string) {
 		cmd.Stderr = &stderr
 
 		if err := cmd.Start(); err != nil {
-			slog.Error("hook failed", "hook", h.Name, "error", err)
+			e.hookFailed(h, blocking, repoPath, event.RepoName, "could not start: "+err.Error())
 			return
 		}
 		done := make(chan error, 1)
@@ -273,21 +274,21 @@ func (e *Executor) runHook(h HookDef, event eventbus.Event, repoPath string) {
 		select {
 		case err := <-done:
 			if err != nil {
-				if hasPayload && e.handleToolHookExit(err, h, event, repoPath, stdout.String(), stderr.String()) {
+				if hasPayload && e.handleToolHookExit(err, h, event, repoPath, stdout.String(), stderr.String(), blocking) {
 					return
 				}
-				slog.Error("hook failed", "hook", h.Name, "error", err)
+				e.hookFailed(h, blocking, repoPath, event.RepoName, describeExit(err, stdout.String(), stderr.String()))
 				return
 			}
-			e.handleHookStdout(h, event, repoPath, stdout.String())
+			e.handleHookStdout(h, event, repoPath, stdout.String(), blocking)
 		case <-ctx.Done():
 			_ = killCommandProcessGroup(cmd)
 			<-done
 			if ctx.Err() == context.DeadlineExceeded {
-				slog.Error("hook failed", "hook", h.Name, "error", fmt.Errorf("hook %q timed out after %s: %w", h.Name, timeout, ctx.Err()))
+				e.hookFailed(h, blocking, repoPath, event.RepoName, fmt.Sprintf("timed out after %s", timeout))
 				return
 			}
-			slog.Error("hook failed", "hook", h.Name, "error", ctx.Err())
+			e.hookFailed(h, blocking, repoPath, event.RepoName, "cancelled: "+ctx.Err().Error())
 		}
 	}
 
@@ -511,7 +512,50 @@ func formatHookFloat(v float64) string {
 	return strconv.FormatFloat(v, 'f', -1, 64)
 }
 
-func (e *Executor) handleHookStdout(h HookDef, event eventbus.Event, repoPath, raw string) {
+// hookFailed records that a hook could not run to a verdict. A blocking hook
+// fails closed: the failure is published as a HookBlocked event whose reason
+// names the cause. A non-blocking hook only logs.
+func (e *Executor) hookFailed(h HookDef, blocking bool, repoPath, repoName, cause string) {
+	slog.Error("hook failed", "hook", h.Name, "blocking", blocking, "cause", cause)
+	if !blocking {
+		return
+	}
+	e.publishHookBlocked(repoPath, repoName, h.Name, fmt.Sprintf("blocking hook %q failed closed: %s", h.Name, cause))
+}
+
+// describeExit names why a command hook that started did not exit 0. The
+// shell reports a missing script as 127 and a script it cannot execute as 126.
+func describeExit(err error, stdout, stderr string) string {
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		return "wait failed: " + err.Error()
+	}
+	code := exitErr.ExitCode()
+	var desc string
+	switch code {
+	case 127:
+		desc = "exited with status 127 (command or script not found)"
+	case 126:
+		desc = "exited with status 126 (command or script not executable)"
+	case -1:
+		desc = "terminated by signal: " + exitErr.Error()
+	default:
+		desc = fmt.Sprintf("exited with status %d", code)
+	}
+	detail := strings.TrimSpace(stderr)
+	if detail == "" {
+		detail = strings.TrimSpace(stdout)
+	}
+	if len(detail) > 200 {
+		detail = detail[:200] + "..."
+	}
+	if detail != "" {
+		desc += ": " + detail
+	}
+	return desc
+}
+
+func (e *Executor) handleHookStdout(h HookDef, event eventbus.Event, repoPath, raw string, blocking bool) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return
@@ -522,7 +566,18 @@ func (e *Executor) handleHookStdout(h HookDef, event eventbus.Event, repoPath, r
 	verdict, parseErr := ParseHookOutput([]byte(trimmed))
 	if parseErr != nil {
 		slog.Warn("hook stdout not valid verdict JSON", "hook", h.Name, "error", parseErr)
+		if blocking {
+			e.hookFailed(h, blocking, repoPath, event.RepoName, "unparsable verdict output: "+parseErr.Error())
+		}
 		return
+	}
+	if blocking {
+		switch verdict.Decision {
+		case "", "approve", "ask", "block":
+		default:
+			e.hookFailed(h, blocking, repoPath, event.RepoName, fmt.Sprintf("unrecognized verdict decision %q", verdict.Decision))
+			return
+		}
 	}
 	if verdict.Decision == "block" {
 		reason := verdict.Reason
@@ -538,7 +593,7 @@ func (e *Executor) handleHookStdout(h HookDef, event eventbus.Event, repoPath, r
 	}
 }
 
-func (e *Executor) handleToolHookExit(err error, h HookDef, event eventbus.Event, repoPath, stdout, stderr string) bool {
+func (e *Executor) handleToolHookExit(err error, h HookDef, event eventbus.Event, repoPath, stdout, stderr string, blocking bool) bool {
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) {
 		return false
@@ -556,6 +611,9 @@ func (e *Executor) handleToolHookExit(err error, h HookDef, event eventbus.Event
 		e.publishHookBlocked(repoPath, event.RepoName, h.Name, message)
 		return true
 	default:
+		if blocking {
+			return false
+		}
 		if message == "" {
 			message = fmt.Sprintf("hook %q exited with status %d; allowing execution to continue", h.Name, exitErr.ExitCode())
 		}

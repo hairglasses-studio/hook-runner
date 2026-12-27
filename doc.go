@@ -15,7 +15,10 @@
 // (for tool-lifecycle events) the tool payload piped to stdin as JSON. Their
 // stdout is parsed as a CCHookOutput verdict: a top-level `{"decision":
 // "block", "reason": "..."}` blocks the action and publishes a HookBlocked
-// event; anything else is advisory.
+// event. A blocking hook (sync or lifecycle.blocking) that cannot produce a
+// verdict (script missing or not executable, start error, timeout, non-zero
+// exit, unparsable output) is denied the same way, with a reason naming the
+// cause; for a non-blocking hook such failures are only logged.
 //
 // mcp_tool hooks skip the shell entirely: Executor.SetMCPInvoker installs a
 // callback that resolves the hook's ParamMapping template expressions
