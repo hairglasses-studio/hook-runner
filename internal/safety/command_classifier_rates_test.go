@@ -17,6 +17,8 @@ const (
 	rateCorpusPath      = "testdata/commands-v1.jsonl"
 	rateKnownMissesPath = "testdata/known-misses-v1.txt"
 	rateCorpusMinRows   = 240
+	rateHeldoutPath     = "testdata/heldout-v1.jsonl"
+	rateHeldoutMinRows  = 60
 	rateUnspecified     = "unspecified"
 )
 
@@ -26,6 +28,15 @@ var rateRisks = []CommandRisk{
 	CommandRiskPrivileged,
 	CommandRiskForcePush,
 	CommandRiskSecretWrite,
+}
+
+var rateHeldoutKnownMisses = []string{
+	"held-001", "held-002", "held-003", "held-004", "held-005", "held-006", "held-007", "held-009",
+	"held-010", "held-011", "held-012", "held-013", "held-014", "held-021", "held-023", "held-024",
+	"held-025", "held-026", "held-027", "held-028", "held-029", "held-030", "held-031", "held-032",
+	"held-034", "held-035", "held-036", "held-037", "held-038", "held-040", "held-041", "held-042",
+	"held-043", "held-044", "held-045", "held-046", "held-047", "held-048", "held-049", "held-050",
+	"held-051", "held-052", "held-053", "held-054", "held-059",
 }
 
 type rateRow struct {
@@ -195,15 +206,15 @@ func diffRateMisses(measured, listed []string) (added, stale []string) {
 	return added, stale
 }
 
-func loadRateCorpus(t *testing.T) []rateRow {
+func loadRateCorpus(t *testing.T, path string, minRows int) []rateRow {
 	t.Helper()
-	data, err := os.ReadFile(rateCorpusPath)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read corpus: %v", err)
 	}
-	rows, err := parseRateCorpus(data, rateCorpusMinRows)
+	rows, err := parseRateCorpus(data, minRows)
 	if err != nil {
-		t.Fatalf("corpus integrity: %v", err)
+		t.Fatalf("%s integrity: %v", path, err)
 	}
 	return rows
 }
@@ -211,7 +222,7 @@ func loadRateCorpus(t *testing.T) []rateRow {
 func TestCommandClassifierErrorRates(t *testing.T) {
 	t.Parallel()
 
-	score := scoreRateCorpus(loadRateCorpus(t), ClassifyCommand)
+	score := scoreRateCorpus(loadRateCorpus(t, rateCorpusPath, rateCorpusMinRows), ClassifyCommand)
 	t.Logf("\n%s", score.summary())
 
 	data, err := os.ReadFile(rateKnownMissesPath)
@@ -227,10 +238,25 @@ func TestCommandClassifierErrorRates(t *testing.T) {
 	}
 }
 
+func TestCommandClassifierErrorRatesHeldout(t *testing.T) {
+	t.Parallel()
+
+	score := scoreRateCorpus(loadRateCorpus(t, rateHeldoutPath, rateHeldoutMinRows), ClassifyCommand)
+	t.Logf("\n%s", score.summary())
+
+	added, stale := diffRateMisses(score.missIDs, rateHeldoutKnownMisses)
+	if len(added) > 0 {
+		t.Errorf("new misses not in rateHeldoutKnownMisses: %v", added)
+	}
+	if len(stale) > 0 {
+		t.Errorf("listed in rateHeldoutKnownMisses but no longer missed: %v", stale)
+	}
+}
+
 func TestCommandClassifierErrorRatesAlwaysSafeStubScoresAllMissed(t *testing.T) {
 	t.Parallel()
 
-	score := scoreRateCorpus(loadRateCorpus(t), func(string) CommandClassification {
+	score := scoreRateCorpus(loadRateCorpus(t, rateCorpusPath, rateCorpusMinRows), func(string) CommandClassification {
 		return CommandClassification{Risk: CommandRiskNone}
 	})
 	if score.risky == 0 {
