@@ -30,10 +30,7 @@ var rateRisks = []CommandRisk{
 	CommandRiskSecretWrite,
 }
 
-var rateHeldoutKnownMisses = []string{
-	"held-021", "held-041", "held-042", "held-043", "held-044", "held-045", "held-046", "held-047",
-	"held-048", "held-049", "held-050", "held-051", "held-052", "held-053", "held-054", "held-059",
-}
+var rateHeldoutKnownMisses = []string{}
 
 type rateRow struct {
 	ID      string `json:"id"`

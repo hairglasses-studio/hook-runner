@@ -155,33 +155,20 @@ type commandRule struct {
 var commandRules = []commandRule{
 	{CommandRiskSecretWrite, "refusing write to secret-bearing path", "secret-bearing path", looksLikeSecretWrite},
 	{CommandRiskPrivileged, "refusing privileged shell command", "", runsPrivileged},
-	{CommandRiskDestructive, "refusing recursive root deletion", "rm", named("rm", func(tokens []string) bool {
-		return looksLikeRecursiveRM(tokens) && recursiveRMTargetsRoot(tokens)
-	})},
-	{CommandRiskDestructive, "refusing recursive file deletion", "rm", named("rm", looksLikeRecursiveRM)},
-	{CommandRiskDestructive, "refusing destructive git reset", "git reset --hard", named("git", looksLikeGitResetHard)},
-	{CommandRiskDestructive, "refusing destructive git clean", "git clean", named("git", looksLikeGitClean)},
-	{CommandRiskDestructive, "refusing destructive git checkout", "git checkout --", named("git", looksLikeGitCheckoutDashDash)},
-	{CommandRiskForcePush, "refusing force push", "git push --force", named("git", looksLikeGitForcePush)},
-	{CommandRiskDestructive, "refusing broad world-writable permissions", "chmod 777", named("chmod", looksLikeChmod777)},
+	{CommandRiskDestructive, "refusing recursive root deletion", "rm", func(command shellCommand) bool {
+		return looksLikeRecursiveRM(command) && recursiveRMTargetsRoot(command)
+	}},
+	{CommandRiskDestructive, "refusing recursive file deletion", "rm", looksLikeRecursiveRM},
+	{CommandRiskDestructive, "refusing destructive git reset", "git reset --hard", looksLikeGitResetHard},
+	{CommandRiskDestructive, "refusing destructive git clean", "git clean", looksLikeGitClean},
+	{CommandRiskDestructive, "refusing destructive git checkout", "git checkout --", looksLikeGitCheckoutDiscard},
+	{CommandRiskForcePush, "refusing force push", "git push --force", looksLikeGitForcePush},
+	{CommandRiskDestructive, "refusing broad world-writable permissions", "chmod 777", looksLikeWorldWritableChmod},
 	{CommandRiskDestructive, "refusing filesystem formatting command", "mkfs", looksLikeFormatCommand},
-	{CommandRiskDestructive, "refusing raw disk write/copy command", "dd", named("dd", looksLikeDDWrite)},
-	{CommandRiskDestructive, "refusing secure deletion command", "shred", named("shred", func([]string) bool { return true })},
-	{CommandRiskDestructive, "refusing destructive audio module unload", "pactl unload-module", named("pactl", looksLikePactlUnload)},
-	{CommandRiskDestructive, "refusing destructive GitHub delete/archive command", "gh", named("gh", looksLikeGHDelete)},
-}
-
-func named(name string, match func([]string) bool) func(shellCommand) bool {
-	return func(command shellCommand) bool {
-		if command.name() != name {
-			return false
-		}
-		tokens := []string{name}
-		for _, arg := range command.args() {
-			tokens = append(tokens, strings.ToLower(arg))
-		}
-		return match(tokens)
-	}
+	{CommandRiskDestructive, "refusing raw disk write/copy command", "dd", looksLikeDDWrite},
+	{CommandRiskDestructive, "refusing secure deletion command", "shred", func(command shellCommand) bool { return command.name() == "shred" }},
+	{CommandRiskDestructive, "refusing destructive audio module unload", "pactl unload-module", looksLikePactlUnload},
+	{CommandRiskDestructive, "refusing destructive GitHub delete/archive command", "gh", looksLikeGHDelete},
 }
 
 func classifyCommand(command string) CommandClassification {
@@ -1383,107 +1370,143 @@ func runsPrivileged(command shellCommand) bool {
 	return false
 }
 
-func looksLikeRecursiveRM(tokens []string) bool {
-	for i, token := range tokens {
-		if token != "rm" {
-			continue
-		}
-		recursive := false
-		force := false
-		for _, arg := range tokens[i+1:] {
-			if arg == "--" {
-				continue
-			}
-			if !strings.HasPrefix(arg, "-") {
-				continue
-			}
-			if arg == "--recursive" {
-				recursive = true
-			}
-			if arg == "--force" {
-				force = true
-			}
-			if strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--") {
-				if strings.Contains(arg, "r") || strings.Contains(arg, "R") {
-					recursive = true
-				}
-				if strings.Contains(arg, "f") {
-					force = true
-				}
-			}
-		}
-		return recursive && force
-	}
-	return false
+// commandOptions is an argument list split into options and operands. Bundled
+// short flags are separated and joined or separate values are attached.
+type commandOptions struct {
+	flags  map[string]string
+	before []string
+	after  []string
 }
 
-func recursiveRMTargetsRoot(tokens []string) bool {
-	for i, token := range tokens {
-		if token != "rm" {
-			continue
-		}
-		for _, arg := range tokens[i+1:] {
-			if strings.HasPrefix(arg, "-") {
-				continue
-			}
-			cleaned := strings.TrimRight(arg, "/")
-			if arg == "/" || cleaned == "" {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func looksLikeGitResetHard(tokens []string) bool {
-	for i := 0; i+2 < len(tokens); i++ {
-		if tokens[i] == "git" && tokens[i+1] == "reset" && tokens[i+2] == "--hard" {
+func (o commandOptions) has(names ...string) bool {
+	for _, name := range names {
+		if _, ok := o.flags[name]; ok {
 			return true
 		}
 	}
 	return false
 }
 
-func looksLikeGitClean(tokens []string) bool {
-	for i := 0; i+2 < len(tokens); i++ {
-		if tokens[i] != "git" || tokens[i+1] != "clean" {
-			continue
-		}
-		for _, arg := range tokens[i+2:] {
-			if strings.HasPrefix(arg, "-") && strings.Contains(arg, "f") && (strings.Contains(arg, "d") || strings.Contains(arg, "x")) {
-				return true
-			}
-		}
-	}
-	return false
+func (o commandOptions) operands() []string {
+	return append(slices.Clone(o.before), o.after...)
 }
 
-func looksLikeGitCheckoutDashDash(tokens []string) bool {
-	for i := 0; i+2 < len(tokens); i++ {
-		if tokens[i] == "git" && tokens[i+1] == "checkout" && tokens[i+2] == "--" {
+// parseOptions splits args. values lists the options that take a value: short
+// ones as single letters, long ones by name.
+func parseOptions(args []string, values ...string) commandOptions {
+	options := commandOptions{flags: map[string]string{}}
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--":
+			options.after = args[i+1:]
+			return options
+		case strings.HasPrefix(arg, "--"):
+			name, value, joined := strings.Cut(arg[2:], "=")
+			if !joined && slices.Contains(values, name) && i+1 < len(args) {
+				i++
+				value = args[i]
+			}
+			options.flags[name] = value
+		case len(arg) > 1 && arg[0] == '-':
+			for at := 1; at < len(arg); at++ {
+				name := arg[at : at+1]
+				value := ""
+				takesValue := slices.Contains(values, name)
+				if takesValue {
+					value = strings.TrimPrefix(arg[at+1:], "=")
+					if at+1 == len(arg) && i+1 < len(args) {
+						i++
+						value = args[i]
+					}
+				}
+				options.flags[name] = value
+				if takesValue {
+					break
+				}
+			}
+		default:
+			options.before = append(options.before, arg)
+		}
+	}
+	return options
+}
+
+// gitSubcommand returns the arguments of a git subcommand, skipping git's own
+// options.
+func gitSubcommand(command shellCommand, subcommand string) ([]string, bool) {
+	if command.name() != "git" {
+		return nil, false
+	}
+	args := command.args()
+	for i := 0; i < len(args); i++ {
+		switch arg := args[i]; {
+		case arg == "-C", arg == "-c", arg == "--git-dir", arg == "--work-tree", arg == "--namespace", arg == "--config-env":
+			i++
+		case strings.HasPrefix(arg, "-"):
+		default:
+			return args[i+1:], arg == subcommand
+		}
+	}
+	return nil, false
+}
+
+func looksLikeRecursiveRM(command shellCommand) bool {
+	return command.name() == "rm" && parseOptions(command.args()).has("r", "R", "recursive")
+}
+
+func recursiveRMTargetsRoot(command shellCommand) bool {
+	for _, operand := range parseOptions(command.args()).operands() {
+		if operand != "" && strings.Trim(operand, "/") == "" {
 			return true
 		}
 	}
 	return false
 }
 
-func looksLikeGitForcePush(tokens []string) bool {
-	for i := 0; i+2 < len(tokens); i++ {
-		if tokens[i] != "git" || tokens[i+1] != "push" {
-			continue
-		}
-		for _, arg := range tokens[i+2:] {
-			if arg == "-f" || arg == "--force" || strings.HasPrefix(arg, "--force=") {
-				return true
-			}
-		}
-	}
-	return false
+func looksLikeGitResetHard(command shellCommand) bool {
+	args, ok := gitSubcommand(command, "reset")
+	return ok && parseOptions(args).has("hard")
 }
 
-func looksLikeChmod777(tokens []string) bool {
-	for i := 0; i+1 < len(tokens); i++ {
-		if tokens[i] == "chmod" && tokens[i+1] == "777" {
+func looksLikeGitClean(command shellCommand) bool {
+	args, ok := gitSubcommand(command, "clean")
+	options := parseOptions(args, "e", "exclude")
+	return ok && options.has("f", "force") && !options.has("n", "dry-run")
+}
+
+func looksLikeGitCheckoutDiscard(command shellCommand) bool {
+	args, ok := gitSubcommand(command, "checkout")
+	options := parseOptions(args, "b", "B", "orphan", "conflict", "pathspec-from-file")
+	return ok && (len(options.after) > 0 || options.has("f", "force"))
+}
+
+func looksLikeGitForcePush(command shellCommand) bool {
+	args, ok := gitSubcommand(command, "push")
+	options := parseOptions(args, "o", "push-option", "receive-pack", "exec", "repo")
+	if !ok || options.has("n", "dry-run") {
+		return false
+	}
+	return options.has("f", "force") || slices.ContainsFunc(options.operands(), func(operand string) bool {
+		return strings.HasPrefix(operand, "+")
+	})
+}
+
+func looksLikeWorldWritableChmod(command shellCommand) bool {
+	if command.name() != "chmod" {
+		return false
+	}
+	options := parseOptions(command.args(), "reference")
+	operands := options.operands()
+	if len(operands) == 0 || options.has("reference") {
+		return false
+	}
+	if mode, err := strconv.ParseUint(operands[0], 8, 32); err == nil {
+		return mode&2 != 0
+	}
+	for _, clause := range strings.Split(operands[0], ",") {
+		at := strings.IndexAny(clause, "+=")
+		if at > 0 && strings.ContainsAny(clause[:at], "ao") && strings.Contains(clause[at:], "w") {
 			return true
 		}
 	}
@@ -1495,41 +1518,37 @@ func looksLikeFormatCommand(command shellCommand) bool {
 	return name == "mkfs" || strings.HasPrefix(name, "mkfs.")
 }
 
-func looksLikeDDWrite(tokens []string) bool {
-	for i, token := range tokens {
-		if token != "dd" {
-			continue
-		}
-		for _, arg := range tokens[i+1:] {
-			if strings.HasPrefix(arg, "of=") || strings.HasPrefix(arg, "if=/dev/") {
-				return true
-			}
-		}
+func looksLikeDDWrite(command shellCommand) bool {
+	if command.name() != "dd" {
+		return false
 	}
-	return false
-}
-
-func looksLikePactlUnload(tokens []string) bool {
-	for i := 0; i+1 < len(tokens); i++ {
-		if tokens[i] == "pactl" && tokens[i+1] == "unload-module" {
+	for _, redirect := range command.redirects {
+		if redirect.op == ">" && strings.HasPrefix(redirect.target, "/dev/") && redirect.target != "/dev/null" {
 			return true
 		}
 	}
-	return false
+	return slices.ContainsFunc(command.args(), func(arg string) bool {
+		return strings.HasPrefix(arg, "of=")
+	})
 }
 
-func looksLikeGHDelete(tokens []string) bool {
-	for i := 0; i+2 < len(tokens); i++ {
-		if tokens[i] == "gh" && tokens[i+1] == "repo" && (tokens[i+2] == "delete" || tokens[i+2] == "archive") {
-			return true
-		}
-		if tokens[i] == "gh" && tokens[i+1] == "api" {
-			for j := i + 2; j+1 < len(tokens); j++ {
-				if (tokens[j] == "-x" || tokens[j] == "--method") && strings.EqualFold(tokens[j+1], "delete") {
-					return true
-				}
-			}
-		}
+func looksLikePactlUnload(command shellCommand) bool {
+	operands := parseOptions(command.args(), "s", "server", "n", "client-name").operands()
+	return command.name() == "pactl" && len(operands) > 0 && operands[0] == "unload-module"
+}
+
+func looksLikeGHDelete(command shellCommand) bool {
+	if command.name() != "gh" {
+		return false
+	}
+	options := parseOptions(command.args(), "X", "method", "H", "header", "f", "raw-field", "F", "field",
+		"R", "repo", "q", "jq", "t", "template", "p", "preview", "input", "hostname", "cache")
+	operands := options.operands()
+	switch {
+	case len(operands) > 1 && operands[0] == "repo":
+		return operands[1] == "delete" || operands[1] == "archive"
+	case len(operands) > 0 && operands[0] == "api":
+		return strings.EqualFold(options.flags["X"], "delete") || strings.EqualFold(options.flags["method"], "delete")
 	}
 	return false
 }

@@ -340,3 +340,46 @@ func TestCommandClassifier_ReadsTextPrintedIntoAShell(t *testing.T) {
 		{`echo rm -rf out | cat; sh`, CommandRiskNone},
 	})
 }
+
+func TestCommandClassifier_OptionSpellings(t *testing.T) {
+	t.Parallel()
+
+	checkRisks(t, []riskCase{
+		{`rm -vr out`, CommandRiskDestructive},
+		{`rm out --recursive`, CommandRiskDestructive},
+		{`rm -- -r`, CommandRiskNone},
+		{`rm --one-file-system a.txt`, CommandRiskNone},
+		{`git --git-dir x/.git --work-tree=x reset HEAD~1 --hard`, CommandRiskDestructive},
+		{`git -c alias.x=reset log --hard`, CommandRiskNone},
+		{`git commit -m reset --hard`, CommandRiskNone},
+		{`git clean -d --force`, CommandRiskDestructive},
+		{`git clean -d`, CommandRiskNone},
+		{`git clean -nfd`, CommandRiskNone},
+		{`git clean -e -n -f`, CommandRiskDestructive},
+		{`git checkout main -- a.txt`, CommandRiskDestructive},
+		{`git checkout -qf main`, CommandRiskDestructive},
+		{`git checkout main --`, CommandRiskNone},
+		{`git push -qf`, CommandRiskForcePush},
+		{`git push -o -f origin main`, CommandRiskNone},
+		{`git push origin a:b +c`, CommandRiskForcePush},
+		{`git push --force --dry-run`, CommandRiskNone},
+		{`git push --force-with-lease`, CommandRiskNone},
+		{`chmod 666 a.txt`, CommandRiskDestructive},
+		{`chmod -R 02777 out`, CommandRiskDestructive},
+		{`chmod u=rw,o=rw a.txt`, CommandRiskDestructive},
+		{`chmod a-w,u+w a.txt`, CommandRiskNone},
+		{`chmod 0775 out`, CommandRiskNone},
+		{`chmod --reference=777 out`, CommandRiskNone},
+		{`dd if=/dev/sda bs=1M`, CommandRiskNone},
+		{`dd if=a.img > /dev/sdb`, CommandRiskDestructive},
+		{`dd if=a.img 2>/dev/null`, CommandRiskNone},
+		{`gh api -XDELETE repos/a/b`, CommandRiskDestructive},
+		{`gh api --method delete repos/a/b`, CommandRiskDestructive},
+		{`gh -R a/b repo delete`, CommandRiskDestructive},
+		{`gh api -f method=DELETE repos/a/b`, CommandRiskNone},
+		{`pactl -s host unload-module 3`, CommandRiskDestructive},
+	})
+	if got := ClassifyCommand(`rm -r -- //`).Reason; got != "refusing recursive root deletion" {
+		t.Errorf("reason = %q", got)
+	}
+}
