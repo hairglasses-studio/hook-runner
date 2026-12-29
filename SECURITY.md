@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-hook-runner has no tagged releases yet. Fixes land on `main`.
+hook-runner has tagged releases up to v0.2.0. Fixes land on `main`.
 
 ## Reporting a vulnerability
 
