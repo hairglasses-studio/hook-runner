@@ -277,7 +277,7 @@ not rewritten.
 
 ## Status
 
-v0.1.0 is the first tagged release. The API may change before v1.0.
+v0.2.0 is the latest tagged release (v0.1.0 was the first). The API may change before v1.0.
 
 ## Related
 
