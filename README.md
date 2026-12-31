@@ -1,5 +1,7 @@
 # hook-runner
 
+> **Maintenance has ended.** The source and tagged releases remain available under the MIT license. No further releases or security updates are planned.
+
 [![ci](https://github.com/hairglasses-studio/hook-runner/actions/workflows/ci.yml/badge.svg)](https://github.com/hairglasses-studio/hook-runner/actions/workflows/ci.yml) [![Go Reference](https://pkg.go.dev/badge/github.com/hairglasses-studio/hook-runner.svg)](https://pkg.go.dev/github.com/hairglasses-studio/hook-runner) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A governed hook-execution engine for agent tool-use: load a declarative
@@ -277,7 +279,7 @@ not rewritten.
 
 ## Status
 
-v0.2.0 is the latest tagged release (v0.1.0 was the first). The API may change before v1.0.
+[v0.2.0](https://github.com/hairglasses-studio/hook-runner/releases/tag/v0.2.0) is the final tagged release. The original Go module path remains unchanged.
 
 ## Related
 
@@ -297,7 +299,7 @@ Part of a set of small Go packages for running fleets of coding agents:
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues as described in [SECURITY.md](SECURITY.md).
+The [contribution guide](CONTRIBUTING.md) is retained for reference. See [SECURITY.md](SECURITY.md) for private reporting guidance.
 
 ## License
 

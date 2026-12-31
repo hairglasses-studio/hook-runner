@@ -2,10 +2,10 @@
 
 ## Supported versions
 
-hook-runner has tagged releases up to v0.2.0. Fixes land on `main`.
+Maintenance has ended for all versions of hook-runner, including v0.2.0. No further security fixes are planned.
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities privately through GitHub: open the **Security** tab of this repository and choose **Report a vulnerability**. Don't open a public issue.
+When **Report a vulnerability** is available on this repository's **Security** tab, use it to report vulnerabilities privately. Do not post vulnerability details in public issues or pull requests.
 
-Include what you found, how to reproduce it, and the commit you tested. You'll get an acknowledgement, and a fix or a decision, as soon as it has been looked at.
+Include what you found, how to reproduce it, and the commit you tested. A response or fix is not guaranteed.
